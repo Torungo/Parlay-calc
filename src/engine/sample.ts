@@ -134,8 +134,10 @@ export type Candidate = { card: RawCard; weight: number };
  * Weighted draw without replacement, and no song twice. `dealt` holds what I was given before: those only come back
  * once nothing new is left.
  */
-export function pickCards(pool: Candidate[], n: number, b: number, rng: Rng, dealt?: Songs): RawCard[] {
-  const unique = withoutRepeats([...new Map(pool.map((c) => [c.card.id, c])).values()]).sort((x, y) => x.card.id - y.card.id); // input order must not matter
+export const pickCards = (pool: Candidate[], n: number, b: number, rng: Rng, dealt?: Songs): RawCard[] => draw(withoutRepeats([...new Map(pool.map((c) => [c.card.id, c])).values()]), n, b, rng, dealt);
+/** The same, for a pool that already has every song once. */
+export function draw(songs: Candidate[], n: number, b: number, rng: Rng, dealt?: Songs): RawCard[] {
+  const unique = [...songs].sort((x, y) => x.card.id - y.card.id); // input order must not matter
   const haves = unique.map((c) => c.card.rarity.have).filter((h): h is number => h !== null).sort((x, y) => x - y);
   const percentile = (have: number | null) => { if (have === null) return 0.5; // unknown leans neither way
     let lo = 0, hi = haves.length; while (lo < hi) { const m = (lo + hi) >> 1; if (haves[m] < have) lo = m + 1; else hi = m; } return haves.length > 1 ? lo / (haves.length - 1) : 0; };

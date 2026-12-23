@@ -4,11 +4,14 @@ import type { Crate, Filters, WidenOption } from '@shared/types';
 import { type Ctx, isOutage, peek, put, saveTotal, staleNotice, TTL } from './cache';
 import { type RawCard, toCard } from './discogs';
 import { Songs, withoutRepeats } from './songs';
-import { bias, type Candidate, family, isRange, matches, pickCards, type Plan, planPages, REACH, rngFrom, type Rng, type Source, totalKey } from './sample';
+import { bias, type Candidate, draw, family, isRange, matches, pickCards, type Plan, planPages, REACH, rngFrom, type Rng, type Source, totalKey } from './sample';
 import { caps, contained, countFor, countryExact, type Name, namesFor, peekAll, peekCount, peekCountry, queryFor, rangeWorks, reachablePages, savedCards, searchPage } from './search';
 
 export const CRATE_SIZE = 60, SPARSE = 12;
 const BUDGET = 6, LOAD_ALL_PAGES = 4;
+
+/** Lets the screen move between two pieces of work. */
+const breathe = (): Promise<void> => new Promise((r) => { setTimeout(r); });
 
 /** Every song I was dealt since the page opened, so the next dig brings others. */
 export const dealt = new Songs();
@@ -45,15 +48,17 @@ export function widenOptions(c: Country, f: Filters): WidenOption[] {
 
 // ---------- Sampling ----------
 type Loaded = { n: Name; source: Source; total: number; exact: boolean; all: RawCard[] | null };
-export type Sample = { pool: Candidate[]; searched: Crate['searched']; total: number; exact: boolean; /** every match was seen */ all: boolean; failedPages: number };
+export type Sample = { pool: Candidate[]; /** the same, every song once */ songs: Candidate[]; searched: Crate['searched']; total: number; exact: boolean; /** every match was seen */ all: boolean; failedPages: number };
 
 /** Fetch enough random pages to choose from. `pages` = how many random pages to aim for. */
 export async function sample(names: Name[], f: Filters, rng: Rng, ctx: Ctx, pages: number | null, want = CRATE_SIZE): Promise<Sample> {
   const b = bias(f.rarity), strata = new Map<string, { size: number; cards: Map<number, RawCard> }>();
   if (f.decade !== null || names.some((n) => n.years !== null)) await rangeWorks(ctx); // decides how the searches below are worded
   const before = ctx.network;
-  /** Songs to choose from that I have not been dealt. Ten pressings of one song are one. */
-  const songs = () => withoutRepeats([...strata.values()].flatMap((s) => [...s.cards.values()].map((card) => ({ card })))).filter((c) => !dealt.has(c.card)).length;
+  const everything = (): Candidate[] => [...strata.values()].flatMap((s) => [...s.cards.values()].map((card) => ({ card, weight: s.size / s.cards.size })));
+  let once: Candidate[] | null = null;
+  /** Everything found so far, every song once. */
+  const songs = () => (once ??= withoutRepeats(everything()));
   const loaded: Loaded[] = await Promise.all(names.map(async (n) => {
     const q = queryFor(n, f), t = await countFor(q, ctx);
     const exact = t.exact && (t.whole || !contained(n.name) || (await countryExact(ctx)));
@@ -65,7 +70,7 @@ export async function sample(names: Name[], f: Filters, rng: Rng, ctx: Ctx, page
 
   const put2 = (key: string, size: number, cards: RawCard[]) => {
     const s = strata.get(key) ?? { size, cards: new Map<number, RawCard>() };
-    s.size = size;
+    s.size = size; once = null;
     for (const c of cards) s.cards.set(c.id, c);
     strata.set(key, s);
   };
@@ -105,14 +110,17 @@ export async function sample(names: Name[], f: Filters, rng: Rng, ctx: Ctx, page
     await run(planPages(open.map((l) => l.source), n, b, rng, caps(), known));
     // Too few usable cards (near misses, duplicates, sorting that did not work): a few more, but not without end.
     if (open.some((l) => l.source.own) && !cardsOf(open.filter((l) => l.source.own)) && !failedPages) await run(planPages(open.filter((l) => l.source.own).map((l) => l.source), 1, 0, rng, caps(), known));
-    for (let more = 0; more < 3 && !failedPages && songs() < want; more++) await run(planPages(open.map((l) => l.source), 2, b, rng, caps(), known));
+    for (let more = 0; more < 3 && !failedPages; more++) {
+      await breathe();
+      if (songs().filter((c) => !dealt.has(c.card)).length >= want) break; // enough that I have not been dealt
+      await run(planPages(open.map((l) => l.source), 2, b, rng, caps(), known));
+    }
   }
   if (!strata.size && failures.length) throw failures[0];
   const abort = failures.find((e) => (e as Error).name === 'AbortError');
   if (abort) throw abort;
-  const pool = [...strata.values()].flatMap((s) => [...s.cards.values()].map((card) => ({ card, weight: s.size / s.cards.size })));
   return {
-    pool, failedPages, all: !failedPages && loaded.every((l) => l.total === 0 || (l.all ?? [...(strata.get(family(l.source.q))?.cards.values() ?? [])]).length >= l.total), total: loaded.reduce((a, l) => a + l.total, 0), exact: loaded.every((l) => l.exact),
+    pool: everything(), songs: songs(), failedPages, all: !failedPages && loaded.every((l) => l.total === 0 || (l.all ?? [...(strata.get(family(l.source.q))?.cards.values() ?? [])]).length >= l.total), total: loaded.reduce((a, l) => a + l.total, 0), exact: loaded.every((l) => l.exact),
     searched: loaded.map((l) => ({ name: l.n.name, total: l.total, historical: l.n.historical })),
   };
 }
@@ -125,8 +133,9 @@ export async function digReleased(c: Country, f: Filters, seed: number, ctx: Ctx
   if (!names.length) return { ...base, cards: [], total: 0, totalExact: true, searched: [], sparse: true, widen: widenOptions(c, f), notice: c.discogs.length ? null : `Discogs has no records filed under ${c.name}.`, fromCache: true };
   try {
     const s = await sample(names, f, rng, ctx, null);
-    const songs = withoutRepeats(s.pool).length, repeats = s.all ? s.pool.length - songs : null, sparse = (s.all ? songs : s.total) < SPARSE;
-    const picked = pickCards(s.pool, CRATE_SIZE, bias(f.rarity), rng, dealt), cards = picked.map(toCard), seen = picked.length < Math.min(CRATE_SIZE, songs);
+    await breathe();
+    const { songs } = s, repeats = s.all ? s.pool.length - songs.length : null, sparse = (s.all ? songs.length : s.total) < SPARSE;
+    const picked = draw(songs, CRATE_SIZE, bias(f.rarity), rng, dealt), cards = picked.map(toCard), seen = picked.length < Math.min(CRATE_SIZE, songs.length);
     for (const card of picked) dealt.add(card);
     const notice = staleNotice(ctx)
       ?? (s.failedPages ? 'Discogs did not answer every request, so this dig drew from fewer pages than usual.'

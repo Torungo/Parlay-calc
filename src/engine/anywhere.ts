@@ -6,7 +6,8 @@ import { randomByArtist } from './artists';
 import { type Ctx, isOutage, staleNotice } from './cache';
 import { toCard } from './discogs';
 import { dealt, digReleased } from './dig';
-import { bias, pickCards, rngFrom, type Rng, weighted } from './sample';
+import { bias, draw, rngFrom, type Rng, weighted } from './sample';
+import { withoutRepeats } from './songs';
 import { namesFor, ownNames, peekCountry, queryFor, savedCards } from './search';
 import { sample } from './dig';
 
@@ -16,15 +17,15 @@ async function oneFrom(c: Country, f: Filters, ctx: Ctx, seed: string): Promise<
   const names = namesFor(c, f.decade);
   if (!names.length) return null;
   const rng = rngFrom(seed);
-  let pool, saved = false;
-  try { ({ pool } = await sample(names, f, rng, ctx, bias(f.rarity) ? 2 : 1, 1)); }
+  let songs, saved = false;
+  try { ({ songs } = await sample(names, f, rng, ctx, bias(f.rarity) ? 2 : 1, 1)); }
   catch (e) {
     if (!isOutage(e)) throw e;
-    pool = (await savedCards(names.map((n) => queryFor(n, f)))).map((card) => ({ card, weight: 1 }));
-    if (!pool.length) throw e;
+    songs = withoutRepeats((await savedCards(names.map((n) => queryFor(n, f)))).map((card) => ({ card, weight: 1 })));
+    if (!songs.length) throw e;
     saved = true;
   }
-  const card = pickCards(pool, 1, bias(f.rarity), rng, dealt)[0];
+  const card = draw(songs, 1, bias(f.rarity), rng, dealt)[0];
   if (card) dealt.add(card);
   return card ? { card: toCard(card), notice: saved ? 'Discogs did not answer, so this is picked from records already saved in this browser.' : staleNotice(ctx) } : null;
 }

@@ -1,11 +1,11 @@
 /** Everything the screens can ask for. It all runs in this browser: there is no server behind this site. */
 import { byId, type Country } from '@shared/countries';
-import type { CountryId, Counts, Crate, Entry, EntryPatch, EntryQuery, Filters, NewEntry, Playlist, ReleaseCard, ReleaseDetail, Status, Video } from '@shared/types';
+import type { Backup, CountryId, Counts, Crate, Entry, EntryPatch, EntryQuery, Filters, NewEntry, Playlist, ReleaseCard, ReleaseDetail, Status, Video } from '@shared/types';
 import { anywhere, randomRecord } from './anywhere';
 import { digArtists, digProgress } from './artists';
 import { cached, newCtx, prune, ready, staleNotice, TTL } from './cache';
 import { counts, lookingAt } from './counts';
-import { dailyBackup, day, makeBackup, restore } from './crates/backup';
+import { type Copy, dailyBackup, day, keptCopies, keptCopy, makeBackup, restore } from './crates/backup';
 import { toCsv } from './crates/csv';
 import * as crates from './crates/store';
 import * as check from './crates/validate';
@@ -93,6 +93,9 @@ export const api = {
     save(`World Crate ${playlistId ? `${lists[0]?.name ?? ''} ` : ''}${day()}.csv`, 'text/csv', toCsv(lists, playlistId ? await crates.listEntries(playlistId) : await crates.searchEntries({})));
   },
   saveBackup: async (): Promise<void> => save(`World Crate backup ${day()}.json`, 'application/json', JSON.stringify(await makeBackup(), null, 1)),
+  /** Copies this browser made by itself: one per day I opened the site, and one before a restore. */
+  keptCopies: (): Promise<Copy[]> => keptCopies(),
+  keptCopy: async (name: string): Promise<Backup> => { const b = await keptCopy(name); if (!b) throw new ApiFailure('not_found', 'That copy is gone.'); return b; },
   /** Replaces everything. `undo` puts back what was there. */
   restoreBackup: async (b: unknown): Promise<{ playlists: number; entries: number; undo: () => Promise<void> }> => restore(check.backup(b)),
 };

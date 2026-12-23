@@ -45,7 +45,7 @@ export function CrateLayer() {
         </header>
         {!bare && message}
         {!bare && (waiting || (!whole && !crate?.pending)) && <Button icon="again" className="app-again" onClick={redig} disabled={waiting || !!busy} title="The same search, other records">Dig again</Button>}
-        {ready && <Sections items={items} index={crateIndex} onGo={setCrateIndex} />}
+        {ready && <Sections key={crate?.digId} items={items} index={crateIndex} onGo={setCrateIndex} />}
       </div>
       <div className="app-sleeves" ref={box}>
         <VinylCrate
@@ -67,7 +67,10 @@ function Sections({ items, index, onGo }: { items: CrateItem[]; index: number; o
     return out;
   }, [items]);
   const here = Math.max(0, list.findLastIndex((s) => s.at <= index)), ul = useRef<HTMLUListElement>(null);
+  const last = useRef(here);
   useEffect(() => {
+    if (last.current === here) return; // looking costs a layout, and a new list is at its start anyway
+    last.current = here;
     const el = ul.current, li = el?.children[here] as HTMLElement | undefined; // scrolls this list only, never the page
     if (!el || !li) return;
     if (li.offsetTop < el.scrollTop) el.scrollTop = li.offsetTop; else if (li.offsetTop + li.offsetHeight > el.scrollTop + el.clientHeight) el.scrollTop = li.offsetTop + li.offsetHeight - el.clientHeight;

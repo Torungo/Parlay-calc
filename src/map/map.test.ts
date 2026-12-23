@@ -6,7 +6,7 @@ import { buildWorld, type CountriesTopology } from './build';
 import { WORLD_W } from './geometry';
 import { heat, heatColor, type Palette } from './heat';
 import { clickPoint, hitTest, REACH, viewToClick } from './hit';
-import { clamp, flight, frame, home, maxK, toScreen, toWorld, type Size } from './view';
+import { clamp, flight, frame, home, maxK, refit, toScreen, toWorld, type Size } from './view';
 
 const world = buildWorld(JSON.parse(readFileSync(createRequire(import.meta.url).resolve('world-atlas/countries-50m.json'), 'utf8')) as CountriesTopology);
 const desk: Size = { w: 1440, h: 900, top: 64 }, phone: Size = { w: 390, h: 844, top: 56 };
@@ -21,6 +21,12 @@ describe('the world', () => {
   it('leaves only Antarctica, Western Sahara and the Siachen Glacier without a country', () => {
     expect(world.shapes.filter((s) => !s.country).map((s) => s.name).sort()).toEqual(['Antarctica', 'Siachen Glacier', 'W. Sahara']);
   });
+});
+
+describe('a window that changes size', () => {
+  const small: Size = { w: 1040, h: 992, top: 64 };
+  it('still shows the whole world when it did before', () => { expect(refit(home(small, world), small, desk, world)).toEqual(home(desk, world)); expect(refit(home(desk, world), desk, phone, world)).toEqual(home(phone, world)); });
+  it('stays where I was looking otherwise', () => { const v = frame('PA', small, world, false), n = refit(v, small, desk, world); expect(n.x).toBeCloseTo(v.x); expect(n.y).toBeCloseTo(v.y); expect(n.k).toBeCloseTo((v.k * desk.w) / small.w); });
 });
 
 describe('clicking', () => {

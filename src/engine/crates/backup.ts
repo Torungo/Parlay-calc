@@ -24,6 +24,12 @@ export async function dailyBackup(d = new Date()): Promise<string | null> {
   });
   return name;
 }
+/** The copies in this browser, newest first. */
+export type Copy = { name: string; savedAt: string; crates: number; records: number };
+export const keptCopies = async (): Promise<Copy[]> => (await tx(['backups'], 'readonly', (at) => done<Kept[]>(at('backups').getAll())))
+  .map(({ name, backup: b }) => ({ name, savedAt: b.exportedAt, crates: b.playlists.length, records: b.entries.length })).sort((a, b) => (a.savedAt < b.savedAt ? 1 : -1));
+export const keptCopy = async (name: string): Promise<Backup | null> => (await tx(['backups'], 'readonly', (at) => done<Kept | undefined>(at('backups').get(name))))?.backup ?? null;
+
 /** `b` is already checked. What I had is kept first, and `undo` brings it back. */
 export async function restore(b: Backup): Promise<{ playlists: number; entries: number; undo: () => Promise<void> }> {
   const before = await makeBackup();

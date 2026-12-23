@@ -3,7 +3,7 @@ import type { Place, Shape, World } from './geometry';
 import { css, heatColor, mix, topOf, type Palette, type Rgb } from './heat';
 import { hitTest, type Pointer } from './hit';
 import { trace, type Painted, type Tally } from './painter';
-import { clamp, flight, frame, home, maxK, minK, toScreen, toWorld, type Size, type View } from './view';
+import { clamp, flight, frame, home, maxK, minK, refit, toScreen, toWorld, type Size, type View } from './view';
 import type { Atlas } from './world';
 
 /** A picture of the land on the page. It reaches past the window, so it can be moved by CSS transform until the next picture is ready. */
@@ -61,7 +61,7 @@ export class MapEngine {
     const before = this.size, was = this.view, fresh = before.w <= 1;
     this.size = { w, h, top }; this.dpr = Math.min(2, window.devicePixelRatio || 1);
     this.top.width = Math.round(w * this.dpr); this.top.height = Math.round(h * this.dpr);
-    this.view = fresh ? home(this.size, this.world) : clamp({ ...was, k: (was.k * w) / before.w }, this.size, this.world);
+    this.view = fresh ? home(this.size, this.world) : refit(was, before, this.size, this.world);
     if (this.selected && (this.covered || fresh)) { this.anim = null; this.flying = false; this.view = frame(this.selected, this.size, this.world, this.covered); }
     this.baseFor = undefined;
     this.wake();

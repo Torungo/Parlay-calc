@@ -44,7 +44,7 @@ A search result only has the title of a record. When a song hides inside an albu
 
 ## Where your things are
 
-Your crates, markers and pasted links are kept in the browser you use, not in this repository and not on a server. The browser also keeps a copy of each of the last 14 days you used it.
+Your crates, markers and pasted links are kept in the browser you use, not in this repository and not on a server. The browser also keeps a copy for each day you open the site, 14 at most. You find them under **Restore from a backup**.
 
 To move to another device, or to be safe: **Your crates**, the **...** menu, **Save a backup**. Then **Restore from a backup** on the other one. Backups from the first version, the one that ran on your computer, work too.
 

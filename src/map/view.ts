@@ -29,6 +29,12 @@ export function home(s: Size, world: World): View {
   return clamp({ x: k > wide(s) * 1.05 ? x0 + (x1 - x0) * 0.44 : (x0 + x1) / 2, y, k }, s, world);
 }
 
+/** After the window changed size: still the whole world if that is what I was looking at, else the same place as large as before. */
+export function refit(v: View, was: Size, now: Size, world: World): View {
+  const h = home(was, world), near = (a: number, b: number) => Math.abs(a - b) * h.k < 2;
+  return near(v.x, h.x) && near(v.y, h.y) && Math.abs(v.k / h.k - 1) < 0.01 ? home(now, world) : clamp({ ...v, k: (v.k * now.w) / was.w }, now, world);
+}
+
 /** Where to look when a country is picked. Covered: it fits between the top strip and the crate, which starts 22% of the way down. */
 export function frame(id: CountryId, s: Size, world: World, covered: boolean): View {
   const p = world.byId.get(id)!, [x0, y0, x1, y1] = p.box;

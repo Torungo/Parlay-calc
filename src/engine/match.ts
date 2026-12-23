@@ -15,8 +15,8 @@ const WHOLE = /\b(full (album|lp|ep|record)|whole album|complete album|(album|di
 const LONG = 12 * 60;
 
 /** Plain letters and spaces. Accents go where they are only accents. In Japanese, Hindi or Thai those marks are part of the letter, so they stay. */
-export const normal = (s: string): string => s.toLowerCase().normalize('NFKD').replace(/([\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Hebrew}])\p{M}+/gu, '$1').normalize('NFC')
-  .replace(/['’`´]/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
+export const normal = (s: string): string => (/^[ -~]*$/.test(s) ? s.toLowerCase().replace(/['`]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim() /* the same, only quicker */ : s.toLowerCase().normalize('NFKD').replace(/([\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Hebrew}])\p{M}+/gu, '$1').normalize('NFC')
+  .replace(/['’`´]/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim());
 const versions = (s: string): string => VERSIONS.filter(([, re]) => re.test(normal(s))).map(([n]) => n).join();
 const bare = (s: string): string => normal(s.replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g, ' '));
 const words = (s: string): string[] => (s ? s.split(' ') : []);

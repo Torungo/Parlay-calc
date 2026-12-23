@@ -185,6 +185,12 @@
 .pl-form-end { display: flex; justify-content: flex-end; gap: var(--s-2); }
 .pl-restore { display: grid; gap: var(--s-4); }
 .pl-restore p { color: var(--paper-2); overflow-wrap: anywhere; }
+.pl-copies { max-height: 320px; margin: 0 calc(var(--s-3) * -1); overflow: auto; }
+.pl-copies button { display: flex; justify-content: space-between; align-items: center; gap: var(--s-4); width: 100%; min-height: 44px; padding: 0 var(--s-3); border-radius: var(--r-control); text-align: left; }
+.pl-copies button:hover { background: var(--ink-3); }
+.pl-copies button:focus-visible { outline-offset: -2px; }
+.pl-copies b { font-weight: 600; }
+.pl-copies span { color: var(--paper-2); white-space: nowrap; }
 
 /* ---------- Sample tools ---------- */
 .pl-tools { container-type: inline-size; position: relative; display: grid; gap: var(--s-5); min-width: 0; }

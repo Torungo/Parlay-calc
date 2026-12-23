@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Backup, Entry, NewEntry, Playlist, ReleaseCard } from '@shared/types';
 import { call, type Reply } from '../../../tests/as-http';
+import { api } from '../api';
 import { done, tx } from '../db';
 import { dailyBackup } from './backup';
 import { change, reload } from './shelf';
@@ -253,6 +254,13 @@ describe('backup and restore', () => {
     expect(await dailyBackup(new Date(2026, 0, 16))).toBeNull();
     const kept = (await backups()).map(String).sort();
     expect(kept).toHaveLength(14); expect([kept[0], kept[13]]).toEqual(['daily-2026-01-03', 'daily-2026-01-16']);
+  });
+  it('lets me go back to a copy it kept', async () => {
+    await fill(); await dailyBackup(); await make('Made later');
+    const [c] = await api.keptCopies(); expect(c).toMatchObject({ crates: 2, records: 3 });
+    const r = await api.restoreBackup(await api.keptCopy(c.name)); expect(await names()).toEqual(['A', 'Canción']);
+    expect((await api.keptCopies()).map((x) => x.name).sort()).toEqual(['before-restore', c.name]); await r.undo(); expect(await names()).toEqual(['A', 'Canción', 'Made later']);
+    await expect(api.keptCopy('daily-1999-01-01')).rejects.toMatchObject({ code: 'not_found' });
   });
   it('clears out what was deleted more than 30 days ago', async () => {
     const a = await make('A'), b = await make('B'), ago = (d: number) => new Date(Date.now() - d * 864e5).toISOString();

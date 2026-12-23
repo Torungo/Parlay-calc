@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { api } from '@/engine/api';
+import type { Copy } from '@/engine/crates/backup';
 import type { Backup, Entry, EntryQuery, Playlist, PlaylistType } from '@shared/types';
 import { closeShelf } from '@/app/levels';
 import { setShell } from '@/app/shell';
@@ -28,7 +29,7 @@ export function Shelf() {
   const { list, entries, status, error, load } = usePlaylists();
   const { create, update } = usePlaylists.getState();
   const [q, setQ] = useState<EntryQuery>({}), [filters, setFilters] = useState(false);
-  const [making, setMaking] = useState<PlaylistType | null>(null), [editing, setEditing] = useState<string | null>(null), [file, setFile] = useState<{ name: string; data: Backup } | null>(null);
+  const [making, setMaking] = useState<PlaylistType | null>(null), [editing, setEditing] = useState<string | null>(null), [file, setFile] = useState<{ name: string; data: Backup } | null>(null), [copies, setCopies] = useState<Copy[] | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   useEffect(() => { void load(); }, [load]);
   const change = (x: Partial<EntryQuery>): void => setQ((o) => ({ ...o, ...x }));
@@ -42,9 +43,12 @@ export function Shelf() {
       setFile({ name: f.name, data });
     } catch { toast('That is not a World Crate backup file.'); }
   };
+  // With copies in this browser I choose between those and a file. Without any it can only be a file.
+  const restore = (): void => { void api.keptCopies().catch(() => []).then((l) => { if (l.length) setCopies(l); else picker.current?.click(); }); };
+  const useCopy = async (c: Copy): Promise<void> => { try { const data = await api.keptCopy(c.name); setCopies(null); setFile({ name: 'The copy in this browser', data }); } catch (e) { toast((e as Error).message); } };
   const tools: MenuItem[] = [
     { label: 'Export everything as CSV', icon: 'download', run: () => void api.saveCsv(), disabled: !all.length }, { label: 'Save a backup', icon: 'save', run: () => void api.saveBackup() },
-    { label: 'Restore from a backup', icon: 'upload', line: true, run: () => picker.current?.click() },
+    { label: 'Restore from a backup', icon: 'upload', line: true, run: restore },
     { label: 'Discogs token', icon: 'link', line: true, run: () => setShell({ setup: true }) },
   ];
 
@@ -66,7 +70,7 @@ export function Shelf() {
     {status === 'error' ? <div className="pl-state"><h2>Your crates could not be opened</h2><p>{error}</p><Button onClick={() => void load()}>Try again</Button></div>
       : status !== 'ready' ? <div className="pl-state" aria-busy="true"><p>Fetching your crates</p></div>
         : filtering ? <Results q={q} list={list} onClear={() => setQ({})} />
-          : !list.length ? <First onMake={setMaking} onRestore={() => picker.current?.click()} />
+          : !list.length ? <First onMake={setMaking} onRestore={restore} />
             : <div className="pl-scroll">{KINDS.map((k) => <Board key={k.type} {...k} list={list} entries={entries} onNew={() => setMaking(k.type)} onEdit={setEditing} />)}
               <p className="pl-kept">Your crates are kept in this browser only. <button type="button" className="pl-textbutton" onClick={() => void api.saveBackup()}>Save a backup</button> now and then, or to take them to another device.</p>
             </div>}
@@ -76,6 +80,7 @@ export function Shelf() {
         <CrateForm start={freshCrate(list, '', making)} submit="Make crate" onCancel={() => setMaking(null)} onSubmit={async (f) => { if (await create(f)) setMaking(null); }} /></Sheet>}
       {edited && <Sheet key="edit" size="small" label="Change this crate" onClose={() => setEditing(null)}><h2 className="pl-sheettitle">Change this crate</h2>
         <CrateForm start={edited} count={edited.count} covers={coversOf(entries[edited.id])} submit="Done" onCancel={() => setEditing(null)} onSubmit={(f) => { setEditing(null); void update(edited.id, f); }} /></Sheet>}
+      {copies && <Sheet key="copies" size="small" label="Restore from a backup" onClose={() => setCopies(null)}><Copies list={copies} onPick={(c) => void useCopy(c)} onFile={() => { setCopies(null); picker.current?.click(); }} /></Sheet>}
       {file && <Sheet key="restore" size="small" label="Restore from a backup" onClose={() => setFile(null)}><Restore file={file} now={{ crates: list.length, records: all.length }} onClose={() => setFile(null)} /></Sheet>}
     </AnimatePresence>
   </div>;
@@ -153,6 +158,15 @@ function Results({ q, list, onClear }: { q: EntryQuery; list: Playlist[]; onClea
     <MoveSheet entry={moving} onClose={() => setMoving(null)} />
   </div>;
 }
+
+const dayOf = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+/** What this browser kept by itself, and the way to a file of mine. */
+const Copies = ({ list, onPick, onFile }: { list: Copy[]; onPick: (c: Copy) => void; onFile: () => void }) => <div className="pl-restore">
+  <h2 className="pl-sheettitle">Restore from a backup</h2>
+  <p>This browser keeps a copy of your crates for each day you open the site, 14 at most.</p>
+  <ul className="pl-copies">{list.map((c, i) => <li key={c.name}><button type="button" data-first={i === 0 || undefined} onClick={() => onPick(c)}><b>{c.name === 'before-restore' ? 'Before the last restore' : dayOf(c.savedAt)}</b><span>{plural(c.crates, 'crate')}, {plural(c.records, 'record')}</span></button></li>)}</ul>
+  <div className="pl-form-end"><Button icon="upload" onClick={onFile}>Choose a file</Button></div>
+</div>;
 
 function Restore({ file, now, onClose }: { file: { name: string; data: Backup }; now: { crates: number; records: number }; onClose: () => void }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), { data } = file, when = new Date(data.exportedAt);

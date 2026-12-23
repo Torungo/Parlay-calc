@@ -30,5 +30,5 @@ export default defineConfig({
   resolve: { alias: { '@shared': at('./shared'), '@': at('./src') } },
   build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
   server: { host: 'localhost', port: 5173 },
-  test: { setupFiles: ['tests/setup.ts'] },
+  test: { setupFiles: ['tests/setup.ts'], testTimeout: 30_000 }, // some check all 197 countries under every name
 });
