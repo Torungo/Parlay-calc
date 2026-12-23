@@ -23,7 +23,7 @@ const ROWS: Row[] = [
   ['CI', 'Ivory Coast', "Republic of Côte d'Ivoire", 'Yamoussoukro', 'Africa', -5.6, 7.6, '384', 'LR GN ML BF GH', ['Ivory Coast'], ["Côte d'Ivoire", 'Cote dIvoire', 'Ivorian', 'Abidjan']],
   ['DJ', 'Djibouti', 'Republic of Djibouti', 'Djibouti', 'Africa', 42.6, 11.75, '262', 'ER ET SO', ['Djibouti'], ['Djiboutian', 'French Somaliland', 'Afars and Issas']],
   ['EG', 'Egypt', 'Arab Republic of Egypt', 'Cairo', 'Africa', 29.8, 26.6, '818', 'LY SD IL PS', ['Egypt'], ['Misr', 'Masr', 'Egyptian', 'United Arab Republic', 'مصر']],
-  ['GQ', 'Equatorial Guinea', 'Republic of Equatorial Guinea', 'Malabo', 'Africa', 10.4, 1.65, '226', 'CM GA', ['Equatorial Guinea'], ['Guinea Ecuatorial', 'Spanish Guinea', 'Equatoguinean']],
+  ['GQ', 'Equatorial Guinea', 'Republic of Equatorial Guinea', 'Ciudad de la Paz', 'Africa', 10.4, 1.65, '226', 'CM GA', ['Equatorial Guinea'], ['Guinea Ecuatorial', 'Spanish Guinea', 'Equatoguinean', 'Malabo', 'Djibloho']],
   ['ER', 'Eritrea', 'State of Eritrea', 'Asmara', 'Africa', 38.6, 15.6, '232', 'SD ET DJ', ['Eritrea'], ['Eritrean', 'Ertra', 'ኤርትራ']],
   ['SZ', 'Eswatini', 'Kingdom of Eswatini', 'Mbabane', 'Africa', 31.5, -26.55, '748', 'ZA MZ', ['Swaziland'], ['Swaziland', 'Swazi', 'eSwatini']],
   ['ET', 'Ethiopia', 'Federal Democratic Republic of Ethiopia', 'Addis Ababa', 'Africa', 39.6, 8.6, '231', 'ER DJ SO KE SS SD', ['Ethiopia'], ['Ethiopian', 'Abyssinia', 'Etiopia', 'ኢትዮጵያ']],

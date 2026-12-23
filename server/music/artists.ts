@@ -2,12 +2,12 @@
 import type { Country } from '../../shared/countries';
 import type { Crate, Filters, ReleaseCard } from '../../shared/types';
 import { HttpError } from '../lib/http';
-import { cached, type Ctx, isOutage, newCtx, TTL } from './cache';
+import { cached, type Ctx, isOutage, newCtx, staleNotice, TTL } from './cache';
 import { cleanName, type RawCard, toCard } from './discogs';
 import { CRATE_SIZE, digKey, savedCrate, saveCrate, SPARSE, widenOptions } from './dig';
 import { INTERACTIVE, isAbort, PROGRESSIVE } from './queue';
 import { bias, decadeRange, matches, pickCards, rngFrom, type Rng, shuffle } from './sample';
-import { caps, namesFor, type Page, readPage, searchParams } from './search';
+import { type Page, rangeWorks, readPage, searchParams } from './search';
 import { discogs, musicbrainz, requireToken } from './upstream';
 
 type Obj = Record<string, unknown>;
@@ -15,9 +15,8 @@ const obj = (v: unknown): Obj => (v !== null && typeof v === 'object' ? (v as Ob
 const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : []);
 
 // ---------- MusicBrainz ----------
-export type MbArtist = { id: string; /** Latin-script name, only used when there is no Discogs link */ latin: string | null; begin: number | null };
+export type MbArtist = { id: string; begin: number | null };
 type MbPage = { count: number; artists: MbArtist[] };
-const isLatin = (s: string) => /\p{Script=Latin}/u.test(s) && !/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(s);
 
 export function readArtists(v: unknown): MbPage {
   const o = obj(v);
@@ -25,10 +24,9 @@ export function readArtists(v: unknown): MbPage {
   return {
     count: Number(o.count) || 0,
     artists: list(o.artists).flatMap((a) => {
-      if (typeof a.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(a.id) || typeof a.name !== 'string') return [];
-      const names = [a.name, ...list(a.aliases).sort((x, y) => Number(y.primary === true) - Number(x.primary === true)).map((x) => x.name)];
+      if (typeof a.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(a.id)) return [];
       const begin = /^\d{4}/.exec(String(obj(a['life-span']).begin ?? ''));
-      return [{ id: a.id, latin: names.find((n): n is string => typeof n === 'string' && isLatin(n)) ?? null, begin: begin ? Number(begin[0]) : null }];
+      return [{ id: a.id, begin: begin ? Number(begin[0]) : null }];
     }),
   };
 }
@@ -61,7 +59,6 @@ export async function* candidates(c: Country, f: Filters, rng: Rng, ctx: Ctx, on
 }
 
 // ---------- To Discogs ----------
-type Identity = { name: string; variations: string[]; /** found by name only, so it needs more proof */ unsure: boolean };
 export function discogsLink(v: unknown): number | null {
   for (const r of list(obj(v).relations)) {
     const m = r.type === 'discogs' && r.ended !== true ? /discogs\.com\/(?:[a-z]{2}\/)?artist\/(\d+)/i.exec(String(obj(r.url).resource ?? '')) : null;
@@ -69,60 +66,65 @@ export function discogsLink(v: unknown): number | null {
   }
   return null;
 }
+type Identity = { id: number; name: string };
+/** Only through MusicBrainz' own link to Discogs. A matching name proves nothing: Discogs has dozens of John Smiths. */
 async function identify(a: MbArtist, ctx: Ctx): Promise<Identity | null> {
   const link = await cached(`mb-link:1:${a.id}`, 'musicbrainz', null, TTL.musicbrainz, ctx, async () => {
     try { return { discogs: discogsLink(await musicbrainz(`/ws/2/artist/${a.id}`, { inc: 'url-rels' }, ctx)) }; }
     catch (e) { if (e instanceof HttpError && e.code === 'not_found') return { discogs: null }; throw e; }
   });
-  if (link.discogs === null) return a.latin ? { name: a.latin, variations: [], unsure: true } : null;
-  const who = await cached(`artist:1:${link.discogs}`, 'artist', null, TTL.release, ctx, async () => {
-    try {
-      const o = obj(await discogs(`/artists/${link.discogs}`, {}, ctx));
-      return { name: typeof o.name === 'string' ? o.name.trim() : '', variations: Array.isArray(o.namevariations) ? o.namevariations.filter((n): n is string => typeof n === 'string') : [] };
-    } catch (e) { if (e instanceof HttpError && e.code === 'not_found') return { name: '', variations: [] }; throw e; }
+  if (link.discogs === null) return null;
+  const id = link.discogs, who = await cached(`artist:2:${id}`, 'artist', null, TTL.release, ctx, async () => {
+    try { const o = obj(await discogs(`/artists/${id}`, {}, ctx)); return { name: typeof o.name === 'string' ? o.name.trim() : '' }; }
+    catch (e) { if (e instanceof HttpError && e.code === 'not_found') return { name: '' }; throw e; }
   });
-  return who.name ? { ...who, unsure: false } : null;
+  return who.name ? { id, name: who.name } : null;
 }
 
 const plain = (s: string) => s.toLowerCase().normalize('NFC').replace(/\s+/g, ' ').trim();
-const SEPARATOR = String.raw`\s*[,&/+;]\s*|\s+(?:feat\.?|featuring|ft\.?|vs\.?|with|meets|presents)\s+`;
-/**
- * Is this artist one of the names on the record? Works on the raw text, where "John Smith (3)" keeps its number,
- * so another John Smith never passes. "Mulatu*" is Discogs' mark for a name variation and is checked against the known variations.
- */
-export function belongsTo(rawArtist: string, who: Pick<Identity, 'name' | 'variations'>): boolean {
-  const raw = plain(rawArtist);
-  const onIt = (name: string) => {
-    const n = plain(name);
-    return n !== '' && new RegExp(`(?:^|${SEPARATOR})${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|${SEPARATOR})`, 'u').test(raw);
-  };
-  return onIt(who.name) || (raw.includes('*') && who.variations.some((v) => onIt(`${v}*`)));
-}
+/** Discogs names are unique, number included, so a credit that is exactly this name can only be this artist. "Earth, Wind & Fire" is not Earth. */
+export const soleCredit = (rawArtist: string, name: string): boolean => plain(rawArtist) !== '' && plain(rawArtist) === plain(name);
 
-/** This artist's records inside the filters, from anywhere in the world. */
-export async function recordsBy(a: MbArtist, c: Country, f: Filters, ctx: Ctx): Promise<RawCard[]> {
+type Discography = { releases: number[]; masters: number[]; pages: number };
+export function readDiscography(v: unknown): Discography {
+  const o = obj(v), main = list(o.releases).filter((r) => r.role === 'Main'), ids = (rs: Obj[], k: string) => rs.map((r) => Number(r[k])).filter((n) => Number.isSafeInteger(n) && n > 0);
+  return { releases: [...ids(main.filter((r) => r.type !== 'master'), 'id'), ...ids(main, 'main_release')], masters: ids(main.filter((r) => r.type === 'master'), 'id'), pages: Number(obj(o.pagination).pages) || 1 };
+}
+const DISCOGRAPHY_PAGES = 3;
+
+/**
+ * This artist's records inside the filters, from anywhere in the world. Null when there is no Discogs link to go by.
+ * Joint credits and name variations ("J. Smith*") are looked up by id in the artist's own discography; what is not there is dropped.
+ */
+export async function recordsBy(a: MbArtist, f: Filters, ctx: Ctx): Promise<RawCard[] | null> {
   const who = await identify(a, ctx);
-  if (!who) return [];
+  if (!who) return null;
   const q = { country: null, genre: f.genre, style: f.style, year: f.decade === null ? null : decadeRange(f.decade) };
-  const params = { ...searchParams(caps().range === false ? { ...q, year: null } : q, 1, null), artist: cleanName(who.name) };
+  const params = { ...searchParams(q.year !== null && !(await rangeWorks(ctx)) ? { ...q, year: null } : q, 1, null), artist: cleanName(who.name) };
   const page = await cached<Page>(`artist-search:1:${JSON.stringify(params)}`, 'search', null, TTL.search, ctx, async () => readPage(await discogs('/database/search', params, ctx)));
-  const cards = page.cards.filter((x) => matches(x, q) && belongsTo(x.rawArtist, who));
-  if (!who.unsure) return cards;
-  // Found by name only: it has to be somebody who released a record in this country.
-  const home = new Set(namesFor(c, null).map((n) => n.name));
-  return cards.some((x) => home.has(x.country)) ? cards : [];
+  const found = page.cards.filter((x) => matches(x, q)), sure = new Set(found.filter((x) => soleCredit(x.rawArtist, who.name)));
+  for (let p = 1, last = 1; p <= last && sure.size < found.length; p++) {
+    const d = await cached<Discography>(`discography:1:${who.id}:${p}`, 'artist', null, TTL.release, ctx, async () => {
+      try { return readDiscography(await discogs(`/artists/${who.id}/releases`, { per_page: '100', page: String(p) }, ctx)); }
+      catch (e) { if (e instanceof HttpError && e.code === 'not_found') return { releases: [], masters: [], pages: 1 }; throw e; }
+    });
+    last = Math.min(DISCOGRAPHY_PAGES, d.pages);
+    for (const x of found) if (d.releases.includes(x.id) || (x.masterId !== null && d.masters.includes(x.masterId))) sure.add(x);
+  }
+  return [...sure];
 }
 
 // ---------- The growing crate ----------
 const PER_ARTIST = 5, MAX_ARTISTS = 40, AT_ONCE = 3, IDLE_MS = 15_000, KEEP_MS = 30 * 60_000, FIRST_WAIT_MS = 6_000;
 class ArtistDig {
   crate: Crate;
-  lastPoll = Date.now();
+  lastPoll = performance.now();
   error: unknown = null;
   private running = false;
   private spare: ReleaseCard[] = [];
   private checked = 0;
   private known = 0;
+  private unlinked = 0;
   private outages = 0;
   private outage: HttpError | null = null;
   private ctx: Ctx = newCtx(INTERACTIVE);
@@ -135,7 +137,7 @@ class ArtistDig {
   }
   /** Matching records already found but not on show, for a quick random pull. */
   leftovers(c: Country, f: Filters): ReleaseCard[] { return this.c.id === c.id && this.f.genre === f.genre && this.f.style === f.style && this.f.decade === f.decade ? this.spare.filter((s) => !this.crate.cards.some((x) => x.id === s.id)) : []; }
-  touch() { this.lastPoll = Date.now(); if (this.crate.pending && !this.running) { this.running = true; void this.work(); } }
+  touch() { this.lastPoll = performance.now(); if (this.crate.pending && !this.running) { this.running = true; void this.work(); } }
   private update() { this.crate = { ...this.crate, artists: { checked: this.checked, known: Math.max(this.known, this.checked) } }; for (const l of [...this.listeners]) l(); }
 
   /** Resolves with the first records, when finished, or after a few seconds. */
@@ -151,12 +153,13 @@ class ArtistDig {
   private async work(): Promise<void> {
     const lane = async () => {
       while (this.crate.pending) {
-        if (Date.now() - this.lastPoll > IDLE_MS) return; // nobody is looking; a later poll picks up here
+        if (performance.now() - this.lastPoll > IDLE_MS) return; // nobody is looking; a later poll picks up here
         if (this.checked >= MAX_ARTISTS || this.crate.cards.length >= CRATE_SIZE || this.outages >= 4) return this.finish();
         const next = await this.source.next();
         if (next.done) { this.exhausted = true; return; }
         try {
-          this.add(await recordsBy(next.value, this.c, this.f, this.ctx), next.value.id);
+          const cards = await recordsBy(next.value, this.f, this.ctx);
+          if (cards) this.add(cards, next.value.id); else this.unlinked++;
           this.outages = 0;
         } catch (e) { if (!isOutage(e)) throw e; this.outage = e; this.outages++; continue; }
         this.checked++;
@@ -185,15 +188,16 @@ class ArtistDig {
     const rest = `${this.checked.toLocaleString('en')} of ${known.toLocaleString('en')} artists were checked`;
     const notice = this.outage ? `${this.outage.message.split('.')[0].replace(/ right now$/, '')}, so ${rest}.`
       : !known ? `MusicBrainz lists no artists from ${this.c.name}.`
-      : sparse && this.checked < known ? `So far ${rest}. Dig again to check others.` : this.ctx.stale ? 'Some of this comes from an earlier visit, because a service did not answer.' : null;
-    this.crate = { ...this.crate, cards, sparse, widen: sparse ? widenOptions(this.c, this.f) : [], notice, pending: false, fromCache: this.ctx.network === 0 };
+      : sparse && this.checked < known ? `So far ${rest}. Dig again to check others.` : staleNotice(this.ctx, 'A music service');
+    const skipped = this.unlinked ? `${this.unlinked.toLocaleString('en')} of the ${this.checked.toLocaleString('en')} artists checked ${this.unlinked === 1 ? 'was' : 'were'} skipped, because MusicBrainz has no link to their Discogs page.` : null;
+    this.crate = { ...this.crate, cards, sparse, widen: sparse ? widenOptions(this.c, this.f) : [], notice: [notice, skipped].filter(Boolean).join(' ') || null, pending: false, fromCache: this.ctx.network === 0 };
     this.update();
     if (!this.outage && !this.error && !this.ctx.stale) saveCrate(this.crate);
   }
 }
 
 const digs = new Map<string, ArtistDig>();
-function sweep() { for (const [id, d] of digs) if (Date.now() - d.lastPoll > KEEP_MS) digs.delete(id); }
+function sweep() { for (const [id, d] of digs) if (performance.now() - d.lastPoll > KEEP_MS) digs.delete(id); }
 
 export async function digArtists(c: Country, f: Filters, seed: number, signal?: AbortSignal): Promise<Crate> {
   requireToken();
@@ -202,7 +206,7 @@ export async function digArtists(c: Country, f: Filters, seed: number, signal?: 
   if (saved) return { ...saved, widen: saved.sparse ? widenOptions(c, f) : [] };
   let d = digs.get(digId);
   if (!d) {
-    for (const other of digs.values()) other.lastPoll = Math.min(other.lastPoll, Date.now() - IDLE_MS - 1); // only the crate on screen keeps working
+    for (const other of digs.values()) other.lastPoll = Math.min(other.lastPoll, performance.now() - IDLE_MS - 1); // only the crate on screen keeps working
     digs.set(digId, d = new ArtistDig(c, f, digId));
   }
   d.touch();
@@ -229,8 +233,8 @@ export async function randomByArtist(c: Country, f: Filters, seed: string, ctx: 
   for await (const a of candidates(c, f, rng, ctx, () => {})) {
     if (n++ >= tries) break;
     try {
-      const cards = await recordsBy(a, c, f, ctx);
-      if (cards.length) return toCard(pickCards(cards.map((card) => ({ card, weight: 1 })), 1, bias(f.rarity), rng)[0]);
+      const cards = await recordsBy(a, f, ctx);
+      if (cards?.length) return toCard(pickCards(cards.map((card) => ({ card, weight: 1 })), 1, bias(f.rarity), rng)[0]);
     } catch (e) { if (isAbort(e) || !isOutage(e) || n >= tries) throw e; }
   }
   return null;

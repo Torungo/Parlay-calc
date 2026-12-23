@@ -1,17 +1,17 @@
 /** "Released here": a different honest sample of everything that matches, every time. */
 import { createHash } from 'node:crypto';
-import { byId, type Country } from '../../shared/countries';
+import { BASELINE, byId, type Country } from '../../shared/countries';
 import type { Crate, Filters, WidenOption } from '../../shared/types';
-import { type Ctx, isOutage, peek, put, TTL } from './cache';
+import { type Ctx, isOutage, peek, put, saveTotal, staleNotice, TTL } from './cache';
 import { type RawCard, toCard } from './discogs';
-import { bias, type Candidate, family, matches, pickCards, type Plan, planPages, REACH, rngFrom, type Rng, type Source } from './sample';
-import { caps, countFor, type Name, namesFor, peekAll, peekCount, peekCountry, queryFor, reachablePages, savedCards, searchPage } from './search';
+import { bias, type Candidate, family, isRange, matches, pickCards, type Plan, planPages, REACH, rngFrom, type Rng, type Source, totalKey } from './sample';
+import { caps, contained, countFor, countryExact, type Name, namesFor, peekAll, peekCount, peekCountry, queryFor, rangeWorks, reachablePages, savedCards, searchPage } from './search';
 
 export const CRATE_SIZE = 60, SPARSE = 12;
 const BUDGET = 6, LOAD_ALL_PAGES = 4;
 
 export const digKey = (country: string, f: Filters, seed: number): string =>
-  createHash('sha256').update(JSON.stringify([2, country, f.genre, f.style, f.decade, f.mode, f.rarity, seed])).digest('base64url').slice(0, 20);
+  createHash('sha256').update(JSON.stringify([3, country, f.genre, f.style, f.decade, f.mode, f.rarity, seed])).digest('base64url').slice(0, 20);
 const crateKey = (digId: string) => `crate:1:${digId}`;
 export const savedCrate = (digId: string): Crate | null => { const c = peek<Crate>(crateKey(digId), TTL.search); return c && { ...c, fromCache: true }; };
 export const saveCrate = (c: Crate): void => put(crateKey(c.digId), 'crate', c.countryId, { ...c, pending: false });
@@ -32,7 +32,7 @@ export function widenOptions(c: Country, f: Filters): WidenOption[] {
   if (f.decade !== null && (f.genre !== null || f.style !== null)) add('all', 'Any genre, any decade', { genre: null, style: null, decade: null });
   if (f.mode === 'released') add('artists', `Artists from ${c.name}`, { mode: 'artists' });
   const near = c.neighbors.map((id) => byId[id]).filter(Boolean)
-    .map((n) => ({ n, known: peekCountry(n, f), size: peekCountry(n, { genre: null, style: null, decade: null }) ?? 0 }))
+    .map((n) => ({ n, known: peekCountry(n, f), size: BASELINE[n.id] ?? 0 }))
     .filter((x) => x.known !== 0).sort((a, b) => (b.known ?? -1) - (a.known ?? -1) || b.size - a.size).slice(0, 4);
   for (const { n } of near) add(`near-${n.id}`, n.name, { country: n.id });
   // An option we know leads to nothing is no help.
@@ -45,10 +45,13 @@ export type Sample = { pool: Candidate[]; searched: Crate['searched']; total: nu
 
 /** Fetch enough random pages to choose from. `pages` = how many random pages to aim for. */
 export async function sample(names: Name[], f: Filters, rng: Rng, ctx: Ctx, pages: number | null, want = CRATE_SIZE): Promise<Sample> {
-  const before = ctx.network, b = bias(f.rarity);
+  const b = bias(f.rarity);
+  if (f.decade !== null || names.some((n) => n.years !== null)) await rangeWorks(ctx); // decides how the searches below are worded
+  const before = ctx.network;
   const loaded: Loaded[] = await Promise.all(names.map(async (n) => {
-    const q = queryFor(n.name, f), t = await countFor(q, ctx);
-    return { n, source: { q, total: t.total, weight: t.total }, total: t.total, exact: t.exact, all: t.total === 0 ? [] : peekAll(q, ctx.stale ? Infinity : TTL.search) };
+    const q = queryFor(n, f), t = await countFor(q, ctx);
+    const exact = t.exact && (t.whole || !contained(n.name) || (await countryExact(ctx)));
+    return { n, source: { q, total: t.total, weight: t.total, own: !n.shared }, total: t.total, exact, all: t.total === 0 ? [] : peekAll(q, ctx.stale ? Infinity : TTL.search) };
   }));
   // Shared states (USSR, Yugoslavia) can bury the country itself. Its own names get at least half of the weight.
   const own = loaded.reduce((a, l) => a + (l.n.shared ? 0 : l.total), 0), shared = loaded.reduce((a, l) => a + (l.n.shared ? l.total : 0), 0);
@@ -84,19 +87,20 @@ export async function sample(names: Name[], f: Filters, rng: Rng, ctx: Ctx, page
     }
   };
 
+  const cardsOf = (ls: Loaded[]) => [...strata.values()].reduce((a, s) => a + [...s.cards.values()].filter((c) => ls.some((l) => l.n.name === c.country)).length, 0);
   const needed = open.reduce((a, l) => a + reachablePages(l.total), 0);
-  if (open.length && needed <= LOAD_ALL_PAGES && pages === null && caps().range !== false) {
+  if (open.length && needed <= LOAD_ALL_PAGES && pages === null && open.every((l) => !isRange(l.source.q.year) || caps().range !== false)) {
     await run(open.flatMap((l) => Array.from({ length: reachablePages(l.total) }, (_, i): Plan => ({ q: l.source.q, page: i + 1, sort: null, stratum: family(l.source.q), size: l.total, guessed: false, r: 0 }))));
     // Every page was seen, so near misses can be taken out of the count.
-    if (!failedPages) for (const l of open) { const seen = strata.get(family(l.source.q)); if (seen && !l.exact) { l.total = seen.cards.size; l.exact = true; } }
+    if (!failedPages) for (const l of open) { const seen = strata.get(family(l.source.q)); if (seen && !l.exact) { l.total = seen.cards.size; l.exact = true; saveTotal(totalKey(l.source.q), { total: l.total, exact: true, whole: true }); } }
   } else if (open.length) {
     const split = open.some((l) => l.total > REACH), aim = pages ?? (b !== 0 || split ? 4 : 3);
-    const n = pages ?? Math.min(aim, Math.max(2, BUDGET - (ctx.network - before)));
+    const n = pages ?? Math.min(aim, Math.max(split ? 3 : 2, BUDGET - (ctx.network - before)));
     const known = (q: Source['q']) => peekCount(q)?.total ?? null;
     await run(planPages(open.map((l) => l.source), n, b, rng, caps(), known));
-    // Too few usable cards (near misses, duplicates, sorting that did not work): one more round, no more.
-    const have = [...strata.values()].reduce((a, s) => a + s.cards.size, 0);
-    if (have < want && !failedPages) await run(planPages(open.map((l) => l.source), 2, b, rng, caps(), known));
+    // Too few usable cards (near misses, duplicates, sorting that did not work): a few more, but not without end.
+    if (open.some((l) => l.source.own) && !cardsOf(open.filter((l) => l.source.own)) && !failedPages) await run(planPages(open.filter((l) => l.source.own).map((l) => l.source), 1, 0, rng, caps(), known));
+    for (let more = 0; more < 3 && !failedPages && [...strata.values()].reduce((a, s) => a + s.cards.size, 0) < want; more++) await run(planPages(open.map((l) => l.source), 2, b, rng, caps(), known));
   }
   if (!strata.size && failures.length) throw failures[0];
   const abort = failures.find((e) => (e as Error).name === 'AbortError');
@@ -117,15 +121,15 @@ export async function digReleased(c: Country, f: Filters, seed: number, ctx: Ctx
   try {
     const s = await sample(names, f, rng, ctx, null);
     const cards = pickCards(s.pool, CRATE_SIZE, bias(f.rarity), rng).map(toCard), sparse = s.total < SPARSE;
-    const notice = ctx.stale ? 'Discogs did not answer, so some of this comes from an earlier visit.'
-      : s.failedPages ? 'Discogs did not answer every request, so this dig drew from fewer pages than usual.'
-      : bias(f.rarity) !== 0 && caps().sortHave === false ? 'Discogs is not sorting by owners right now, so this picks from random pages instead.' : null;
+    const notice = staleNotice(ctx)
+      ?? (s.failedPages ? 'Discogs did not answer every request, so this dig drew from fewer pages than usual.'
+      : bias(f.rarity) !== 0 && caps().sortHave === false ? 'Discogs is not sorting by owners right now, so this picks from random pages instead.' : null);
     const crate: Crate = { ...base, cards, total: s.total, totalExact: s.exact, searched: s.searched, sparse, widen: sparse ? widenOptions(c, f) : [], notice, fromCache: ctx.network === 0 };
     if (!ctx.stale && !s.failedPages) saveCrate(crate);
     return crate;
   } catch (e) {
     if (!isOutage(e)) throw e;
-    const qs = names.map((n) => queryFor(n.name, f)), cards = savedCards(qs);
+    const qs = names.map((n) => queryFor(n, f)), cards = savedCards(qs);
     if (!cards.length) throw e;
     const totals = qs.map((q) => peekCount(q)?.total ?? null), total = totals.every((t) => t !== null) ? totals.reduce<number>((a, t) => a + t!, 0) : null;
     return {

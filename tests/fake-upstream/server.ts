@@ -16,7 +16,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { sleeve } from './art';
-import { artistById, artistFor, colorText, find, mix, peopleCount, type Rec, recordById, trackTitle } from './data';
+import { artistById, artistFor, colorText, find, mainRecordsOf, mix, peopleCount, type Rec, recordById, recordsOf, trackTitle } from './data';
 
 export type FakeOptions = {
   offline: boolean; // drop every connection
@@ -29,9 +29,12 @@ export type FakeOptions = {
   retryAfter: number | null; // seconds, sent with 429 and 503
   exactCountry: boolean; // false = "Guinea" also finds "Equatorial Guinea"
   sortWorks: boolean; // sort=have
-  rangeWorks: boolean; // year=1970-1979. false = finds nothing
+  range: 'works' | 'empty' | 'first' | 'ignored'; // what year=1970-1979 does: finds the decade, nothing, only 1970, or every year
+  goneArtists: boolean; // /artists/{id}/releases answers 404
 };
-export const DEFAULTS: FakeOptions = { offline: false, latency: 0, rateLimit: 60, fail429: 0, fail500: 0, fail503: 0, fail504: 0, retryAfter: null, exactCountry: false, sortWorks: true, rangeWorks: true };
+export const DEFAULTS: FakeOptions = { offline: false, latency: 0, rateLimit: 60, fail429: 0, fail500: 0, fail503: 0, fail504: 0, retryAfter: null, exactCountry: false, sortWorks: true, range: 'works', goneArtists: false };
+/** Everything we could not verify about the real Discogs goes wrong at once. */
+export const STRICT: Partial<FakeOptions> = { exactCountry: false, sortWorks: false, range: 'first' };
 export type Hit = { kind: 'discogs' | 'musicbrainz' | 'image' | 'youtube'; url: string; status: number; at: number };
 export type Fake = { port: number; url: string; env: Record<string, string>; options: FakeOptions; hits: Hit[]; reset(): void; close(): Promise<void> };
 
@@ -39,7 +42,7 @@ const thumbUrl = (r: Rec, px: number) => (r.art === 'none' ? '' : r.art === 'spa
 const base = (r: Rec) => ({ id: r.id, master_id: r.master, master_url: r.master ? `https://api.discogs.com/masters/${r.master}` : null, resource_url: `https://api.discogs.com/releases/${r.id}` });
 const asResult = (r: Rec) => ({
   ...base(r), type: 'release', title: `${r.artist} - ${r.title}`, country: r.country, ...(r.year ? { year: String(r.year) } : {}), genre: r.genres, style: r.styles, format: r.formats, label: r.label ? [r.label, 'TEST Pressing Plant'] : [], catno: r.catno, barcode: [],
-  thumb: thumbUrl(r, 150), cover_image: thumbUrl(r, 600), uri: `/release/${r.id}-TEST`, community: { have: r.have, want: r.want }, user_data: { in_wantlist: false, in_collection: false }, format_quantity: 1,
+  thumb: thumbUrl(r, 150), cover_image: thumbUrl(r, 600), uri: `/release/${r.id}-TEST`, ...(r.have === null ? {} : { community: { have: r.have, want: r.want } }), user_data: { in_wantlist: false, in_collection: false }, format_quantity: 1,
   formats: [{ name: r.formats[0], qty: '1', descriptions: r.formats.slice(1), ...(colorText(r) ? { text: colorText(r) } : {}) }],
 });
 const pad = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
@@ -62,7 +65,7 @@ function asRelease(r: Rec) {
     ...base(r), status: 'Accepted', uri: `https://www.discogs.com/release/${r.id}-TEST`, title: r.title, artists: [artist], artists_sort: r.artist, country: r.country, year: r.year ?? 0, released: r.year ? `${r.year}-00-00` : '', genres: r.genres, styles: r.styles,
     labels: r.label ? [{ name: r.label, catno: r.catno, entity_type_name: 'Label', id: 5 }] : [], formats: [{ name: r.formats[0], qty: '1', descriptions: r.formats.slice(1), ...(color ? { text: color } : {}) }],
     tracklist: tracks, extraartists: mix(r.id, 84) < 0.7 ? [{ name: 'TEST Engineer (2)', anv: '', role: 'Engineer', tracks: '' }, { name: 'TEST Drummer', anv: 'T. Drummer', role: 'Drums', tracks: 'A1 to A3' }] : [], ...(pics.length ? { images: pics } : {}), ...(videos ? { videos } : {}),
-    community: { have: r.have, want: r.want, rating: { count: 3, average: 4.1 }, status: 'Accepted' }, notes: mix(r.id, 85) < 0.5 ? 'TEST notes. This record does not exist.' : undefined, thumb: thumbUrl(r, 150),
+    community: r.have === null ? undefined : { have: r.have, want: r.want, rating: { count: 3, average: 4.1 }, status: 'Accepted' }, notes: mix(r.id, 85) < 0.5 ? 'TEST notes. This record does not exist.' : undefined, thumb: thumbUrl(r, 150),
   };
 }
 const uuid = (artistId: number) => `7e570000-0000-4000-8000-${String(artistId).padStart(12, '0')}`;
@@ -132,14 +135,21 @@ export async function startFakeUpstream(port = 0, initial: Partial<FakeOptions> 
     sent.push(now);
     if (options.fail500 > 0) { options.fail500--; return send(500, '<html>Internal Server Error</html>', { ...headers(), 'content-type': 'text/html' }); }
     if (p === '/oauth/identity') return send(200, { id: 1, username: 'TESTUSER', resource_url: '', consumer_name: 'TEST' }, headers());
-    const rel = /^\/releases\/(\d+)$/.exec(p), art = /^\/artists\/(\d+)$/.exec(p);
+    const rel = /^\/releases\/(\d+)$/.exec(p), art = /^\/artists\/(\d+)$/.exec(p), discography = /^\/artists\/(\d+)\/releases$/.exec(p);
     if (rel) { const x = recordById(Number(rel[1])); return x ? send(200, asRelease(x), headers()) : send(404, { message: 'Release not found.' }, headers()); }
     if (art) { const a = artistById(Number(art[1])); return a ? send(200, { id: a.id, name: a.name, realname: '', namevariations: a.variations, urls: [], profile: 'TEST' }, headers()) : send(404, { message: 'Artist not found.' }, headers()); }
+    if (discography) {
+      const a = artistById(Number(discography[1]));
+      if (!a || options.goneArtists) return send(404, { message: 'Artist not found.' }, headers());
+      const main = mainRecordsOf(a).map((x, i) => (x.master && i % 2 ? { id: x.master, type: 'master', main_release: x.id, role: 'Main', artist: x.artist, title: x.title, year: x.year } : { id: x.id, type: 'release', role: 'Main', artist: x.artist, title: x.title, year: x.year }));
+      const guest = recordsOf(a).filter((x) => x.artist === 'Various').map((x) => ({ id: x.id, type: 'release', role: 'TrackAppearance', artist: 'Various', title: x.title, year: x.year }));
+      return send(200, { pagination: { page: 1, pages: 1, per_page: 100, items: main.length + guest.length, urls: {} }, releases: [...main, ...guest] }, headers());
+    }
     if (p === '/database/search') {
       const perPage = Math.min(100, Math.max(1, Number(g('per_page') ?? 50))), page = Math.max(1, Number(g('page') ?? 1)), y = /^(\d{4})(?:-(\d{4}))?$/.exec(g('year') ?? '');
       if (page > 1 && (page - 1) * perPage >= 10_000) return send(404, { message: 'Pagination above 10000 is not allowed.' }, headers());
-      const nothing = y?.[2] && !options.rangeWorks;
-      const { total, recs } = nothing ? { total: 0, recs: [] } : find({ country: g('country'), genre: g('genre'), style: g('style'), years: y ? [Number(y[1]), Number(y[2] ?? y[1])] : null, artist: g('artist'), sort: g('sort'), asc: g('sort_order') === 'asc' }, page, perPage, { exact: options.exactCountry, sort: options.sortWorks });
+      const nothing = y?.[2] && options.range === 'empty', years: [number, number] | null = !y || (y[2] && options.range === 'ignored') ? null : [Number(y[1]), Number((options.range === 'first' ? null : y[2]) ?? y[1])];
+      const { total, recs } = nothing ? { total: 0, recs: [] } : find({ country: g('country'), genre: g('genre'), style: g('style'), years, artist: g('artist'), sort: g('sort'), asc: g('sort_order') === 'asc' }, page, perPage, { exact: options.exactCountry, sort: options.sortWorks });
       if (page > 1 && page > Math.ceil(total / perPage)) return send(404, { message: `Page ${page} is outside of valid range.` }, headers());
       return send(200, { pagination: { page, pages: Math.max(1, Math.ceil(total / perPage)), per_page: perPage, items: total, urls: {} }, results: recs.map(asResult) }, headers());
     }

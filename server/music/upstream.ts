@@ -2,10 +2,11 @@
 import type { Status } from '../../shared/types';
 import { HttpError } from '../lib/http';
 import { authHeader, hasToken, limits, reloadToken, upstreams, USER_AGENT } from './config';
-import type { Ctx } from './cache';
+import { type Ctx, recentSends, rememberSend } from './cache';
 import { INTERACTIVE, RateQueue, Retry } from './queue';
 
-export const discogsQueue = new RateQueue({ limit: limits().perMinute, windowMs: 60_000, backgroundReserve: 28, concurrency: 6 }); // 28 free = about six digs, even while the map fills in
+export const discogsQueue = new RateQueue({ limit: limits().perMinute, windowMs: 60_000, backgroundReserve: 28, concurrency: 6, onSend: rememberSend }); // 28 free = about six digs, even while the map fills in
+discogsQueue.restore(recentSends());
 export const mbQueue = new RateQueue({ limit: 1, windowMs: limits().musicbrainzGapMs, margin: 0, concurrency: 1, backoffMs: 2_000, maxBackoffMs: 20_000 });
 
 type Health = { ok: boolean | null; error: string | null };

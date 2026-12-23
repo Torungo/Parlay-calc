@@ -7,7 +7,9 @@ import { join } from 'node:path';
 import express from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Counts, Crate, ReleaseCard, ReleaseDetail, Status, Video } from '../../shared/types';
-import { type Fake, startFakeUpstream } from '../../tests/fake-upstream';
+import { byId } from '../../shared/countries';
+import { type Fake, startFakeUpstream, STRICT } from '../../tests/fake-upstream';
+import { artistById, mainRecordsOf } from '../../tests/fake-upstream/data';
 
 const SECRET = 'SECRETsecretSECRET1234567890', dir = mkdtempSync(join(tmpdir(), 'wc-')), envFile = join(dir, 'token.env');
 let fake: Fake, base = '', close = () => {}, db: typeof import('../lib/db').db, stop: () => void;
@@ -51,7 +53,8 @@ describe('released here', () => {
       expect(x.countryId).toBe(p.get('country')); expect(x).not.toHaveProperty('masterId');
       for (const u of [x.thumb, x.cover]) if (u !== null) expect(u).toMatch(/^\/api\/img\?u=https%3A%2F%2Fi\.discogs\.com/);
     }
-    expect(discogsHits()).toBeLessThanOrEqual(6);
+    expect(discogsHits()).toBeLessThanOrEqual(6 + 5); // five are asked once a month: what does Discogs support?
+    fake.hits.length = 0; await get(`/dig?${params}&seed=6`); expect(discogsHits()).toBeLessThanOrEqual(6);
   });
   it('gives the same crate for a seed without asking again, and another for a new seed', async () => {
     const a = await get<Crate>('/dig?country=PA&genre=Latin&seed=1'), hits = discogsHits(), b = await get<Crate>('/dig?country=PA&genre=Latin&seed=1'), c = await get<Crate>('/dig?country=PA&genre=Latin&seed=2');
@@ -79,7 +82,7 @@ describe('released here', () => {
     expect(ee.searched.map((s) => s.name)).toEqual(['Estonia', 'USSR']); expect(ee.cards.filter((x) => x.country === 'Estonia').length).toBeGreaterThan(15); expect(ee.cards.some((x) => x.country === 'USSR')).toBe(true);
   });
   it('follows the rarity slider', async () => {
-    const mean = async (r: number) => { const { body } = await get<Crate>(`/dig?country=JP&genre=Jazz&decade=1970&seed=3&rarity=${r}`); expect(body.cards).toHaveLength(60); return body.cards.reduce((a, c) => a + c.rarity.have, 0) / 60; };
+    const mean = async (r: number) => { const { body } = await get<Crate>(`/dig?country=JP&genre=Jazz&decade=1970&seed=3&rarity=${r}`); expect(body.cards).toHaveLength(60); return body.cards.reduce((a, c) => a + (c.rarity.have ?? 0), 0) / 60; };
     const rare = await mean(100), mid = await mean(50), common = await mean(0);
     expect(rare).toBeLessThan(mid); expect(common).toBeGreaterThan(mid * 2);
     forget(); fake.options.sortWorks = false; fake.options.rateLimit = 100_000;
@@ -87,10 +90,45 @@ describe('released here', () => {
     fake.hits.length = 0; await get('/dig?country=JP&genre=Jazz&decade=1970&seed=4&rarity=100');
     expect(fake.hits.filter((h) => h.url.includes('sort=have'))).toHaveLength(0);
   });
-  it('asks year by year when ranges do not work', async () => {
-    fake.options.rangeWorks = false;
-    const { body: c } = await get<Crate>('/dig?country=PA&genre=Latin&decade=1970&seed=1');
-    expect(c.total).toBe(1684); expect(c.cards).toHaveLength(60);
+  it.each(['empty', 'first', 'ignored'] as const)('gets the right totals when Discogs treats ranges as "%s"', async (range) => {
+    fake.options.range = range;
+    const pa = (await get<Crate>('/dig?country=PA&genre=Latin&decade=1970&seed=1')).body, br = (await get<Crate>('/dig?country=BR&decade=1960&seed=1')).body;
+    expect([pa.total, pa.totalExact, pa.cards.length]).toEqual([1684, true, 60]); expect([br.total, br.totalExact, br.cards.length]).toEqual([12989, true, 60]);
+    expect(new Set(br.cards.map((c) => c.year)).size).toBeGreaterThan(2);
+  });
+  it('is right with everything misbehaving at once', async () => {
+    Object.assign(fake.options, STRICT);
+    for (const [p, total] of [['country=PA&genre=Latin&decade=1970', 1684], ['country=ET&genre=Jazz&decade=1970', 184], ['country=BR&decade=1960&rarity=90', 12989], ['country=JP&genre=Funk+%2F+Soul&style=Funk&decade=1980&rarity=10', 3674]] as const) {
+      const c = (await get<Crate>(`/dig?${p}&seed=1`)).body, d = Number(new URLSearchParams(p).get('decade'));
+      expect(c.total, p).toBe(total); expect(c.cards).toHaveLength(60); for (const x of c.cards) { expect(x.year! >= d && x.year! <= d + 9).toBe(true); expect(x.countryId).toBe(new URLSearchParams(p).get('country')); }
+    }
+    const hr = (await get<Crate>('/dig?country=HR&seed=1')).body; expect(hr.cards).toHaveLength(60); expect(hr.totalExact).toBe(false);
+    for (const x of hr.cards) if (x.country === 'Yugoslavia') expect(x.year !== null && x.year <= 1991).toBe(true);
+  });
+  it('never uses a former state outside its years', async () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const hr = (await get<Crate>(`/dig?country=HR&decade=1990&seed=${seed}`)).body;
+      expect(hr.cards.some((c) => c.country === 'Croatia')).toBe(true); expect(hr.cards.filter((c) => c.country === 'Yugoslavia').every((c) => c.year === 1990 || c.year === 1991)).toBe(true);
+      const il = (await get<Crate>(`/dig?country=IL&seed=${seed}`)).body;
+      for (const c of il.cards) if (c.country === 'Palestine') expect(c.year !== null && c.year >= 1920 && c.year <= 1948).toBe(true);
+      const cd = (await get<Crate>(`/dig?country=CD&seed=${seed}`)).body;
+      for (const c of cd.cards) if (c.country === 'Zaire') expect(c.year === null || (c.year >= 1971 && c.year <= 1997)).toBe(true);
+      expect(cd.totalExact).toBe(false);
+    }
+    const il = (await get<Crate>('/dig?country=IL&seed=1')).body.searched, ps = (await get<Crate>('/dig?country=PS&seed=1')).body;
+    expect(il.find((s) => s.name === 'Palestine')!.total).toBeLessThan(ps.total! / 2); expect(ps.cards.some((c) => c.year !== null && c.year > 1990)).toBe(true);
+  });
+  it('leaves out later Palestine records from the count too, even without year ranges', async () => {
+    const mandate = async () => (await get<Crate>('/dig?country=IL&seed=1')).body.searched.find((s) => s.name === 'Palestine')!.total, right = await mandate();
+    forget(); Object.assign(fake.options, STRICT); expect(await mandate()).toBe(right); expect(right).toBeGreaterThan(0);
+  });
+  it('calls a total exact for a contained name only once exact matching is proven', async () => {
+    const jp = async () => (await get<Crate>('/dig?country=JP&genre=Rock&seed=1')).body.totalExact;
+    expect(await jp()).toBe(false); forget(); fake.options.exactCountry = true; expect(await jp()).toBe(true);
+  });
+  it('passes on unknown owner counts as unknown', async () => {
+    const cards = (await Promise.all([1, 2, 3].map((s) => get<Crate>(`/dig?country=PA&seed=${s}`)))).flatMap((r) => r.body.cards), odd = cards.filter((c) => c.rarity.have === null);
+    expect(odd.length).toBeGreaterThan(0); expect(odd[0].rarity).toMatchObject({ want: null, tier: 'unknown', score: 50 }); expect((await get<ReleaseDetail>(`/release/${odd[0].id}`)).body.rarity.tier).toBe('unknown');
   });
   it('is honest about thin crates and offers real ways out', async () => {
     const { body: c } = await get<Crate>('/dig?country=TV&genre=Pop&decade=1970&seed=1');
@@ -112,7 +150,7 @@ describe('when things go wrong', () => {
     const seen = (await get<Crate>('/dig?country=PA&genre=Latin&seed=1')).body;
     fake.options.offline = true;
     const c = (await get<Crate>('/dig?country=PA&genre=Latin&seed=2')).body;
-    expect(c.cards.length).toBeGreaterThan(0); expect(c.fromCache).toBe(true); expect(c.notice).toMatch(/already saved|earlier visit|fewer pages/); expect(c.total).toBe(seen.total);
+    expect(c.cards.length).toBeGreaterThan(0); expect(c.fromCache).toBe(true); expect(c.notice).toMatch(/already saved|copy saved on|fewer pages/); expect(c.total).toBe(seen.total);
     const none = await get('/dig?country=KE&genre=Jazz&seed=1');
     expect(none.status).toBe(503); expect(none.error?.code).toBe('offline');
     expect((await get<Status>('/status')).body.discogs).toMatchObject({ ok: false });
@@ -125,7 +163,19 @@ describe('when things go wrong', () => {
     db.exec('UPDATE music_cache SET at = at - 9000000000; UPDATE music_totals SET at = at - 9000000000;');
     fake.options.offline = true;
     const again = (await get<Crate>('/dig?country=TV&seed=1')).body;
-    expect(again.cards).toHaveLength(1); expect(again.notice).toContain('earlier visit'); expect((await get<ReleaseDetail>(`/release/${id}`)).body.id).toBe(id);
+    expect(again.cards).toHaveLength(1); expect(again.notice).toMatch(/saved on \d+ \w+ 2026/);
+    expect((await get<ReleaseDetail>(`/release/${id}`)).body).toMatchObject({ id, notice: expect.stringMatching(/did not answer.*saved on/) });
+    expect((await get<{ notice: string }>('/random?country=TV')).body.notice).toMatch(/saved on/);
+    fake.options.offline = false; expect((await get<ReleaseDetail>(`/release/${id}`)).body.notice).toBeNull(); expect((await get<{ notice: null }>('/random?country=TV')).body.notice).toBeNull();
+  });
+  it('pulls a saved record when offline, and says so', async () => {
+    await get('/dig?country=PA&genre=Latin&seed=1'); fake.options.offline = true;
+    for (let i = 0; i < 4; i++) { const r = (await get<{ card: ReleaseCard; notice: string }>('/random?country=PA&genre=Latin&decade=1970')).body; expect(r.card.genres).toContain('Latin'); expect(r.notice).toMatch(/already saved/); }
+  });
+  it('keeps the answer of a request that was already sent when the browser leaves', async () => {
+    fake.options.latency = 150;
+    await fetch(`${base}/release/61258700001`, { signal: AbortSignal.timeout(50) }).catch(() => {}); await new Promise((r) => setTimeout(r, 400));
+    fake.hits.length = 0; expect((await get<ReleaseDetail>('/release/61258700001')).body.id).toBe(61258700001); expect(fake.hits).toHaveLength(0);
   });
   it('retries a 429 and a 500', async () => {
     fake.options.fail429 = 1; fake.options.retryAfter = 1;
@@ -176,8 +226,15 @@ describe('counts', () => {
     expect(Date.now() - t).toBeLessThan(500); expect(first.total).toBe(197); expect(first.counts.ET).toBeNull(); expect(first.counts.FM).toBe(0); expect(first.baselineDate).toBeNull();
     const done = (await until(() => get<Counts>('/counts?genre=Jazz&decade=1970'), (r) => r.body.done === 197, 20_000)).body;
     expect(done.done).toBe(197); expect(done.counts.ET).toBe(184);
+    expect(done.counts.TJ).toBeLessThan(31); expect(fake.hits.some((h) => h.url.includes('country=USSR'))).toBe(false); // the USSR is not Tajikistan's
     for (const id of ['CD', 'TV', 'PA']) expect((await get<Crate>(`/dig?country=${id}&genre=Jazz&decade=1970&seed=1`)).body.total).toBe(done.counts[id]);
   }, 30_000);
+  it('starts with the part of the world I am digging in', async () => {
+    await get('/dig?country=BO&genre=Jazz&seed=1'); fake.hits.length = 0; fake.options.latency = 15;
+    await get('/counts?genre=Jazz'); await new Promise((r) => setTimeout(r, 400));
+    const asked = fake.hits.map((h) => new URLSearchParams(h.url.split('?')[1]).get('country')).slice(0, 8);
+    expect(asked.length).toBeGreaterThan(4); for (const n of asked) expect(Object.values(byId).find((c) => c.discogs.includes(n!))?.region, n!).toBe('Americas');
+  });
   it('drops the old filters when new ones arrive', async () => {
     fake.options.latency = 20;
     await get('/counts?genre=Rock'); await new Promise((r) => setTimeout(r, 100)); await get('/counts?genre=Blues'); await new Promise((r) => setTimeout(r, 60)); fake.hits.length = 0;
@@ -192,9 +249,17 @@ describe('artists from here', () => {
     expect(first.pending).toBe(true); expect(first.total).toBeNull(); expect(first.artists?.known).toBe(357);
     const done = (await until(() => get<Crate>(`/dig/${first.digId}`), (r) => !r.body.pending)).body;
     expect(done.pending).toBe(false); expect(done.cards.length).toBeGreaterThan(20); expect(done.artists!.checked).toBeGreaterThan(5); expect(done.cards.slice(0, first.cards.length)).toEqual(first.cards); // grows at the end only
-    for (const c of done.cards) { expect(c.artist).toMatch(/ ET\d+/); expect(c.artist).not.toBe('Various'); }
+    // Every card must be in the discography of its artist: no namesakes, longer names or shared variations.
+    for (const c of done.cards) { const k = /ET(\d+)/.exec(c.artist)?.[1], who = artistById((Object.values(byId).sort((a, b) => a.name.localeCompare(b.name, 'en')).findIndex((x) => x.id === 'ET') + 1) * 100_000 + Number(k)); expect(mainRecordsOf(who!).some((r) => r.id === c.id), c.artist).toBe(true); }
+    expect(done.cards.some((c) => c.artist.includes('Guest'))).toBe(true); // joint records are found by id
+    expect(done.notice).toMatch(/\d+ of the \d+ artists checked w(as|ere) skipped, because MusicBrainz has no link/);
     expect(done.cards.some((c) => c.country !== 'Ethiopia')).toBe(true);
     expect((await get<Crate>('/dig?country=ET&mode=artists&seed=3')).body).toMatchObject({ pending: false, fromCache: true });
+  });
+  it('keeps only exact sole credits when there is no discography', async () => {
+    fake.options.goneArtists = true;
+    const { body } = await get<Crate>('/dig?country=ET&mode=artists&seed=41'), done = (await until(() => get<Crate>(`/dig/${body.digId}`), (r) => !r.body.pending)).body;
+    expect(done.cards.length).toBeGreaterThan(5); for (const c of done.cards) expect(c.artist).toMatch(/ ET\d+$/); for (const c of done.cards) expect(c.artist).not.toMatch(/Fire|Friends/);
   });
   it('keeps the filters', async () => {
     const { body } = await get<Crate>('/dig?country=PA&mode=artists&genre=Latin&seed=1');
@@ -209,8 +274,8 @@ describe('artists from here', () => {
   }, 15_000);
   it('stops when nobody polls, and picks up again', async () => {
     fake.options.latency = 40;
-    const { body } = await get<Crate>('/dig?country=JP&mode=artists&genre=Jazz&seed=9'), real = Date.now;
-    const skew = vi.spyOn(Date, 'now').mockImplementation(() => real() + 16_000);
+    const { body } = await get<Crate>('/dig?country=JP&mode=artists&genre=Jazz&seed=9'), real = performance.now.bind(performance);
+    const skew = vi.spyOn(performance, 'now').mockImplementation(() => real() + 16_000);
     await new Promise((r) => setTimeout(r, 400)); fake.hits.length = 0; await new Promise((r) => setTimeout(r, 300));
     expect(fake.hits).toHaveLength(0);
     await get(`/dig/${body.digId}`); await new Promise((r) => setTimeout(r, 200));

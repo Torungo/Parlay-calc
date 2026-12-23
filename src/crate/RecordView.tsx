@@ -126,7 +126,7 @@ export function RecordView({ card, from, entry, onClose, children }: RecordViewP
               <h2 id={titleId} dir="auto" data-long={card.title.length > 48}>{card.title}</h2>
               <p className="rec-artist" dir="auto">{card.artist}</p>
             </div>
-            <div className="rec-rarity"><RaritySticker rarity={card.rarity} /><p>{card.rarity.label}<span>{count(card.rarity.want)} want it</span></p></div>
+            <div className="rec-rarity"><RaritySticker rarity={card.rarity} /><p>{card.rarity.label}{card.rarity.want !== null && <span>{count(card.rarity.want)} want it</span>}</p></div>
           </header>
           <div className="rec-actions">
             <Button kind="main" onClick={playMain} disabled={!mainItem}><Icon name={playing ? 'pause' : 'play'} />{playing ? 'Pause' : saved ? 'Play saved track' : queue.length > 1 ? 'Play all' : queue[0] && !queue[0].track ? 'Play full record' : 'Play'}</Button>

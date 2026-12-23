@@ -14,8 +14,9 @@ export type Filters = {
   rarity: number;
 };
 
-export type RarityTier = 'common' | 'known' | 'uncommon' | 'rare' | 'ghost';
-export type Rarity = { have: number; want: number; score: number /* 0..100, higher = rarer */; tier: RarityTier; label: string /* "Almost nobody has this" */ };
+export type RarityTier = 'common' | 'known' | 'uncommon' | 'rare' | 'ghost' | 'unknown';
+/** have/want are null when Discogs sent no owner counts. That is "unknown", never zero. */
+export type Rarity = { have: number | null; want: number | null; score: number /* 0..100, higher = rarer; 50 when unknown */; tier: RarityTier; label: string /* "Almost nobody has this" */ };
 
 /** One sleeve in a crate. Every value comes from Discogs; missing data is null, never invented. */
 export type ReleaseCard = {
@@ -59,6 +60,8 @@ export type ReleaseDetail = ReleaseCard & {
   trackVideos: Record<string, { video: Video; source: 'discogs' | 'pasted' }>;
   notes: string | null;
   discogsUrl: string;
+  /** Set when this is an old saved copy because Discogs could not be reached. */
+  notice: string | null;
   /** Vinyl color words found in format text ("Red", "Marbled"), if any. */
   vinyl: string | null;
 };
@@ -96,7 +99,7 @@ export type Crate = {
 };
 
 export type Counts = {
-  /** null = not counted yet. 0 = really zero. */
+  /** null = not counted yet. 0 = really zero. Records from the country's own names only: shared former states (USSR...) are left out here and disclosed in the crate. */
   counts: Record<CountryId, number | null>;
   done: number;
   total: number;

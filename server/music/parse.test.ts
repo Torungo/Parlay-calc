@@ -22,7 +22,17 @@ describe('rarity', () => {
   it('never rises with more owners, and demand adds at most 5', () => {
     for (const want of [0, 50, 5000]) for (let h = 1; h < 3000; h++) expect(rarity(h, want).score).toBeLessThanOrEqual(rarity(h - 1, want).score);
     expect(rarity(100, 1e9).score - rarity(100, 0).score).toBe(5);
-    expect(rarity(NaN, -3)).toMatchObject({ have: 0, want: 0, score: 100 });
+    
+  });
+});
+
+describe('unknown owner counts', () => {
+  it('is unknown, not zero', () => {
+    for (const r of [rarity(null, null), rarity(NaN, -3), rarity(null, 12)]) expect(r).toMatchObject({ have: null, score: 50, tier: 'unknown' });
+    expect(rarity(null, null).label).toBe("Discogs doesn't say how many people have it"); expect(rarity(0, null)).toMatchObject({ have: 0, want: null, tier: 'ghost' });
+    const r = (community?: unknown) => d.parseSearchResult({ id: 1, title: 'a - b', country: 'US', community })!.rarity;
+    expect(r().have).toBeNull(); expect(r({}).have).toBeNull(); expect(r({ have: null }).have).toBeNull(); expect(r({ have: 0, want: 2 })).toMatchObject({ have: 0, want: 2 });
+    expect(d.parseRelease({ id: 4 }, [])!.rarity.tier).toBe('unknown');
   });
 });
 
@@ -39,7 +49,7 @@ describe('search results', () => {
     expect(d.cleanName('Los Panchos (4), Eydie* (2)')).toBe('Los Panchos, Eydie');
   });
   it('survives missing and odd data without inventing any', () => {
-    expect(d.parseSearchResult({ id: 1, title: 'No dash', country: 'Panama' })).toMatchObject({ artist: 'Unknown artist', title: 'No dash', year: null, label: null, catno: null, thumb: null, cover: null, genres: [], rarity: { have: 0 } });
+    expect(d.parseSearchResult({ id: 1, title: 'No dash', country: 'Panama' })).toMatchObject({ artist: 'Unknown artist', title: 'No dash', year: null, label: null, catno: null, thumb: null, cover: null, genres: [], rarity: { have: null } });
     for (const bad of [null, 5, 'x', {}, { id: 1 }, { id: 1, title: 'a - b' }, { id: 0, title: 'a - b', country: 'US' }]) expect(d.parseSearchResult(bad)).toBeNull();
     expect([0, '0', '197?', '1973-05-00', 1973, 'x', undefined].map(d.parseYear)).toEqual([null, null, null, 1973, 1973, null, null]);
   });
@@ -74,11 +84,38 @@ describe('releases', () => {
 describe('matching videos to tracks', () => {
   const t = (key: string, title: string, duration: string | null = null): Track => ({ key, position: `A${Number(key) + 1}`, title, duration, artist: null, credits: [], heading: false });
   const v = (title: string, seconds: number | null = null): Video => ({ youtubeId: title.padEnd(11, '_').slice(0, 11), title, seconds });
-  const run = (tracks: Track[], ...videos: Video[]) => Object.fromEntries(Object.entries(matchVideos(tracks, videos, 'Mulatu Astatke', 'Ethiopian Modern Instrumentals Hits')).map(([k, x]) => [k, x.title]));
+  const run = (tracks: Track[], ...videos: Video[]) => Object.fromEntries(Object.entries(matchVideos(tracks, videos, 'Mulatu Astatke', 'Ethiopian Modern Instrumentals Hits', ['Amha Records', 'Ethiopia'])).map(([k, x]) => [k, x.title]));
   const tracks = [t('0', 'Yèkèrmo Sèw', '4:15'), t('1', 'Metché Dershé', '3:50'), t('2', 'Love', '3:00')];
-  it.each([['Mulatu Astatke - Yekermo Sew', '0'], ['Yekermo Sew (A Man of Experience)', '0'], ['Mulatu Astatke ‎– Yèkèrmo Sèw (1969) HQ vinyl', '0'], ['A2. Metche Dershe', '1'], ['Mulatu Astatke "Love"', '2'], ['MULATU ASTATKE Metché Dershé official audio', '1']])('%s', (title, key) => { expect(run(tracks, v(title))).toEqual({ [key]: title }); });
-  it.each(['Mulatu Astatke - Yekermo Sew (Live)', 'Yekermo Sew remix', 'Mulatu Astatke interview', 'All My Love', 'Love Supreme', 'Someone Else plays Yekermo Sew', 'Mulatu Astatke', ''])('leaves "%s" alone', (title) => { expect(run(tracks, v(title))).toEqual({}); });
+  it.each([['Mulatu Astatke - Yekermo Sew', '0'], ['Yekermo Sew (official audio)', '0'], ['Mulatu Astatke - Yekermo Sew (Ethiopia, Amha Records 1969) [HQ vinyl rip]', '0'], ['Mulatu Astatke | Yekermo Sew (Remastered 2005) [HD]', '0'], ['Mulatu Astatke ‎– Yèkèrmo Sèw (1969) HQ vinyl', '0'], ['A2. Metche Dershe', '1'], ['Mulatu Astatke "Love"', '2'], ['MULATU ASTATKE Metché Dershé official audio', '1']])('%s', (title, key) => { expect(run(tracks, v(title))).toEqual({ [key]: title }); });
+  it.each(['Mulatu Astatke - Yekermo Sew (Live)', 'Yekermo Sew remix', 'Mulatu Astatke interview', 'All My Love', 'Love Supreme', 'Someone Else plays Yekermo Sew', 'Yekermo Sew (A Man of Experience)', 'Yekermo Sew (Rod Stewart)', 'Yekermo Sew (Rod Stewart cover)', 'Mulatu Astatke - Yekermo Sew (Female Vocal)', 'Mulatu Astatke - Yekermo Sew (Male Vocal)', 'Mulatu Astatke Megamix (Yekermo Sew)', 'Yekermo Sew Medley', 'Yekermo Sew (Extended Mix)', 'Yekermo Sew (12" Version)', 'Yekermo Sew (Nonstop Mix)', 'Yekermo Sew (sampled by Nas)', 'Yekermo Sew [Karaoke]', 'Yekermo Sew (DJ Koze)', 'Mulatu Astatke - Yekermo Sew / Metche Dershe', 'Yekermo Sew + Love', 'Mulatu Astatke - Yekermo Sew, Metche Dershe & Love', 'Mulatu Astatke', ''])('leaves "%s" alone', (title) => { expect(run(tracks, v(title))).toEqual({}); });
   it('rejects a length that cannot be the track', () => { expect(run(tracks, v('Mulatu Astatke - Yekermo Sew', 2400))).toEqual({}); expect(run(tracks, v('Mulatu Astatke - Yekermo Sew', 258))).toEqual({ 0: 'Mulatu Astatke - Yekermo Sew' }); });
+  it('allows 1.35 times the known length and no more', () => {
+    const y = 'Mulatu Astatke - Yekermo Sew'; // 4:15 = 255 s
+    expect(run(tracks, v(y, 344))).toEqual({ 0: y }); expect(run(tracks, v(y, 345))).toEqual({}); expect(run(tracks, v(y, 150))).toEqual({});
+  });
+  it('refuses very long videos when the track length is unknown', () => {
+    const one = [t('0', 'Yekermo Sew')], y = 'Mulatu Astatke - Yekermo Sew';
+    expect(run(one, v(y, 720))).toEqual({ 0: y }); expect(run(one, v(y, 721))).toEqual({}); expect(run(one, v(y))).toEqual({ 0: y });
+  });
+  it('matches bracketed parts that belong to the track title, and keeps vocal versions apart', () => {
+    const long = [t('0', 'Yekermo Sew (A Man Of Experience And Wisdom)')];
+    for (const x of ['Yekermo Sew', 'Mulatu Astatke - Yekermo Sew (A Man of Experience)']) expect(run(long, v(x))).toEqual({ 0: x });
+    const sexes = [t('0', 'Blue Moon (Female Vocal)'), t('1', 'Blue Moon (Male Vocal)'), t('2', 'Blue Moon')];
+    expect(run(sexes, v('Blue Moon (Male Vocal)'), v('Mulatu Astatke - Blue Moon'), v('Blue Moon (Female Vocal)'))).toEqual({ 0: 'Blue Moon (Female Vocal)', 1: 'Blue Moon (Male Vocal)', 2: 'Mulatu Astatke - Blue Moon' });
+  });
+  it('a writer credit does not explain a cover', () => {
+    const cover = [{ ...t('0', 'Maggie May'), credits: [{ name: 'Rod Stewart', role: 'Written-By' }] }], guest = [{ ...t('0', 'Maggie May'), credits: [{ name: 'Rod Stewart', role: 'Featuring' }] }];
+    expect(run(cover, v('Maggie May (Rod Stewart)'))).toEqual({}); expect(run(guest, v('Maggie May (feat. Rod Stewart)'))).toEqual({ 0: 'Maggie May (feat. Rod Stewart)' });
+  });
+  it('gives both sides of a single to the record, never to one side', () => {
+    const single = [t('0', 'Blue Rain', '3:00'), t('1', 'Red Sun', '3:10')], both = 'Mulatu Astatke - Blue Rain / Red Sun';
+    const m = (x: Video) => Object.keys(matchVideos(single, [x], 'Mulatu Astatke', 'Blue Rain / Red Sun'));
+    expect(m(v(both, 372))).toEqual(['*']); expect(m(v(both, 182))).toEqual([]); expect(m(v(both))).toEqual([]); expect(m(v('Mulatu Astatke - Red Sun', 191))).toEqual(['1']);
+  });
+  it('is not confused by a track inside a longer one or inside the artist name', () => {
+    expect(run([t('0', 'Rain'), t('1', 'Rain On Me')], v('Mulatu Astatke - Rain On Me'))).toEqual({ 1: 'Mulatu Astatke - Rain On Me' });
+    expect(Object.keys(matchVideos([t('0', 'Love'), t('1', 'Seven And Seven')], [v('Love - Seven And Seven')], 'Love', 'Da Capo'))).toEqual(['1']);
+  });
   it('keeps versions apart', () => {
     const two = [t('0', 'Song Of Rain'), t('1', 'Song Of Rain (Instrumental)')];
     expect(run(two, v('Song Of Rain (Instrumental)'), v('Mulatu Astatke - Song Of Rain'))).toEqual({ 0: 'Mulatu Astatke - Song Of Rain', 1: 'Song Of Rain (Instrumental)' });
@@ -105,18 +142,43 @@ describe('image addresses', () => {
 });
 
 describe('artist checks', () => {
-  const who = { name: 'John Smith (3)', variations: ['J. Smith'] };
-  it('accepts the artist, alone or among others', () => { for (const ok of ['John Smith (3)', 'JOHN SMITH (3)', 'John Smith (3), Bob', 'Bob & John Smith (3)', 'Bob Feat. John Smith (3)', 'J. Smith*']) expect(a.belongsTo(ok, who), ok).toBe(true); });
-  it('refuses namesakes and longer names', () => {
-    for (const no of ['John Smith', 'John Smith (4)', 'John Smith (31)', 'Various', 'J. Smith', 'Big John Smith (3)', '']) expect(a.belongsTo(no, who), no).toBe(false);
-    expect(a.belongsTo('Fruko Y Sus Tesos', { name: 'Fruko', variations: [] })).toBe(false); expect(a.belongsTo('Fruko (2)', { name: 'Fruko', variations: [] })).toBe(false);
+  it('takes only a credit that is exactly the unique Discogs name', () => {
+    expect(a.soleCredit('JOHN SMITH (3)', 'John Smith (3)')).toBe(true);
+    for (const [raw, name] of [['Earth, Wind & Fire', 'Earth'], ['Simon & Garfunkel', 'Simon'], ['J. Smith*', 'J. Smith'], ['John Smith', 'John Smith (3)'], ['John Smith (4)', 'John Smith (3)'], ['Fruko Y Sus Tesos', 'Fruko'], ['Various', 'Bob'], ['', '']]) expect(a.soleCredit(raw, name), raw).toBe(false);
   });
-  it('finds the Discogs link and a Latin name', () => {
+  it('reads a discography: main records only', () => {
+    expect(a.readDiscography({ pagination: { pages: 4 }, releases: [{ id: 1, type: 'release', role: 'Main' }, { id: 2, type: 'master', main_release: 3, role: 'Main' }, { id: 4, type: 'release', role: 'TrackAppearance' }, { id: 5, type: 'release', role: 'Producer' }] })).toEqual({ releases: [1, 3], masters: [2], pages: 4 });
+    expect(a.readDiscography({})).toEqual({ releases: [], masters: [], pages: 1 });
+  });
+  it('finds the Discogs link', () => {
     expect(a.discogsLink({ relations: [{ type: 'wikidata', url: { resource: 'x' } }, { type: 'discogs', url: { resource: 'https://www.discogs.com/artist/90559' } }] })).toBe(90559);
     expect(a.discogsLink({ relations: [{ type: 'discogs', url: { resource: 'https://www.discogs.com/label/5' } }] })).toBeNull(); expect(a.discogsLink({})).toBeNull();
-    const p = a.readArtists({ count: 2, artists: [{ id: '7e570000-0000-4000-8000-000000000001', name: 'ሙላቱ አስታጥቄ', aliases: [{ name: 'Мулату' }, { name: 'Mulatu Astatke', primary: true }], 'life-span': { begin: '1943-12-19' } }, { id: 'nope', name: 'x' }] });
-    expect(p.artists).toEqual([{ id: '7e570000-0000-4000-8000-000000000001', latin: 'Mulatu Astatke', begin: 1943 }]);
+    expect(a.readArtists({ count: 2, artists: [{ id: '7e570000-0000-4000-8000-000000000001', name: 'ሙላቱ አስታጥቄ', 'life-span': { begin: '1943-12-19' } }, { id: 'nope', name: 'x' }] }).artists).toEqual([{ id: '7e570000-0000-4000-8000-000000000001', begin: 1943 }]);
     expect(a.tagQuery({ genre: 'Funk / Soul', style: 'Boogie' })).toBe('(tag:"boogie" OR tag:"funk" OR tag:"soul" OR tag:"disco")'); expect(a.tagQuery({ genre: null, style: null })).toBeNull();
+  });
+});
+
+describe('what counts as proof', () => {
+  it('believes year ranges only when the whole decade shows up', async () => {
+    const { rangeEvidence } = await import('./search'), many = (ys: number[]) => Array.from({ length: 100 }, (_, i) => ys[i % ys.length]);
+    expect(rangeEvidence({ items: 400_000, years: many([1970, 1972, 1975, 1978, 1979]) }, 2_000_000)).toBe('yes');
+    expect(rangeEvidence({ items: 40_000, years: many([1970]) }, 2_000_000)).toBe('unsure'); // read as "1970", or merely bunched: ask more
+    expect(rangeEvidence({ items: 2_000_000, years: many([1970, 1972, 1975, 1979]) }, 2_000_000)).toBe('no'); // ignored
+    expect(rangeEvidence({ items: 400_000, years: many([1970, 1972, 1975, 1985]) }, 2_000_000)).toBe('no');
+    expect(rangeEvidence({ items: 5, years: [1970, 1972, 1975, 1979, 1971] }, 2_000_000)).toBe('no'); expect(rangeEvidence({ items: 0, years: [] }, 9)).toBe('no');
+    expect(rangeEvidence({ items: 400_000, years: many([1970, 1972, 1975, 1979]) }, null)).toBe('no');
+  });
+  it('knows which names hide inside others', async () => {
+    const { contained } = await import('./search');
+    for (const n of ['Guinea', 'Sudan', 'Samoa', 'Vietnam', 'Rhodesia', 'Germany', 'Netherlands', 'Niger', 'Japan', 'US']) expect(contained(n), n).toBe(true);
+    for (const n of ['Panama', 'Ethiopia', 'Brazil', 'Tuvalu', 'Equatorial Guinea']) expect(contained(n), n).toBe(false);
+  });
+  it('gives each former state only its years, and keeps undated records only when they can be from no other time', async () => {
+    const { namesFor, queryFor } = await import('./search'), { byId } = await import('../../shared/countries');
+    const q = (id: string, name: string, decade: number | null) => { const n = namesFor(byId[id], decade).find((x) => x.name === name); return n && queryFor(n, { genre: null, style: null, decade }); };
+    expect(q('HR', 'Yugoslavia', 1990)).toMatchObject({ year: '1990-1991' }); expect(q('HR', 'Yugoslavia', null)).toMatchObject({ year: '1918-1991', within: null }); expect(q('HR', 'Yugoslavia', 2000)).toBeUndefined();
+    expect(q('IL', 'Palestine', null)).toMatchObject({ year: '1920-1948', within: null }); expect(q('IL', 'Palestine', 1940)).toMatchObject({ year: '1940-1948' }); expect(q('PS', 'Palestine', null)).toMatchObject({ year: null, within: null });
+    expect(q('CD', 'Zaire', null)).toMatchObject({ year: null, within: { range: '1971-1997', undated: true } }); expect(q('RU', 'USSR', null)).toMatchObject({ year: null, within: { undated: true } }); expect(q('EE', 'USSR', null)).toMatchObject({ year: '1940-1991' });
   });
 });
 
@@ -133,5 +195,30 @@ describe('settings', () => {
     for (const s of ['DISCOGS_TOKEN=abc', '# note\r\nDISCOGS_TOKEN = "abc" \r\n', '\uFEFFDISCOGS_TOKEN=abc', "export DISCOGS_TOKEN='abc'"]) expect(cfg.parseEnvToken(Buffer.from(s))).toBe('abc');
     expect(cfg.parseEnvToken(Buffer.from('\uFEFFDISCOGS_TOKEN=abc\r\n', 'utf16le'))).toBe('abc');
     for (const s of ['', 'DISCOGS_TOKEN=', '#DISCOGS_TOKEN=abc', 'OTHER=1']) expect(cfg.parseEnvToken(Buffer.from(s))).toBeNull();
+  });
+});
+
+describe('disk limits and restarts', () => {
+  it('drops the oldest answers when the cache is too big', async () => {
+    const { db } = await import('../lib/db'), c = await import('./cache');
+    db.exec('DELETE FROM music_cache');
+    for (let i = 0; i < 50; i++) { c.put(`k${i}`, 'search', null, { x: Array.from({ length: 400 }, () => Math.random()) }); db.prepare('UPDATE music_cache SET at = ? WHERE key = ?').run(Date.now() - (50 - i) * 1000, `k${i}`); }
+    const size = () => (db.prepare('SELECT SUM(LENGTH(body)) AS n FROM music_cache').get() as { n: number }).n, full = size();
+    c.pruneCache(full); expect(size()).toBe(full);
+    c.pruneCache(full / 2); expect(size()).toBeLessThanOrEqual(full * 0.42); expect(size()).toBeGreaterThan(full * 0.3); expect(c.peek('k0')).toBeNull(); expect(c.peek('k49')).not.toBeNull();
+    expect(c.MAX_CACHE).toBe(300 * 1024 * 1024); expect(img.MAX_DISK).toBe(2 * 1024 ** 3);
+  });
+  it('drops the oldest covers too', async () => {
+    const { mkdirSync, writeFileSync, utimesSync, readdirSync } = await import('node:fs'), { DATA_DIR } = await import('../lib/db'), dir = join(DATA_DIR, 'img', 'aa');
+    mkdirSync(dir, { recursive: true });
+    for (let i = 0; i < 10; i++) { writeFileSync(join(dir, `${i}.png`), Buffer.alloc(1000)); utimesSync(join(dir, `${i}.png`), 1000 + i, 1000 + i); }
+    await img.pruneImages(5000); expect(readdirSync(dir).sort()).toEqual(['6.png', '7.png', '8.png', '9.png']);
+  });
+  it('remembers what was sent in the last minute, and doubts odd times', async () => {
+    const { db } = await import('../lib/db'), c = await import('./cache'), now = Date.now();
+    c.rememberSend(); expect(c.recentSends().length).toBeGreaterThan(0);
+    const set = (v: string) => db.prepare("INSERT INTO music_meta VALUES ('sent', ?, 0) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(v);
+    set(JSON.stringify([now - 90_000, now - 30_000, now + 3_600_000, 'x', null])); expect(c.recentSends(now)).toEqual([30_000, 0]); // a time in the future: the clock went back
+    for (const bad of ['', '{', '5', 'null']) { set(bad); expect(c.recentSends(now)).toEqual([]); }
   });
 });

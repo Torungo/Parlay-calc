@@ -12,7 +12,9 @@ type B = ButtonHTMLAttributes<HTMLButtonElement>;
 export const Button = ({ kind, icon, children, className = '', ...r }: B & { kind?: 'main' | 'quiet'; icon?: IconName; children: ReactNode }) => <button type="button" className={`btn ${kind ?? ''} ${className}`} {...r}>{icon && <Icon name={icon} />}{children}</button>;
 export const IconButton = ({ name, label, className = '', ...r }: B & { name: IconName; label: string }) => <button type="button" aria-label={label} title={label} className={`iconbtn ${className}`} {...r}><Icon name={name} /></button>;
 /** The Discogs "have" count as a price sticker. */
-export const RaritySticker = ({ rarity }: { rarity: Rarity }) => <span className="sticker" title={`${rarity.label}. ${count(rarity.have)} people on Discogs have it, ${count(rarity.want)} want it.`}><span><b>{count(rarity.have)}</b><br />have it</span></span>;
+export const RaritySticker = ({ rarity }: { rarity: Rarity }) => rarity.have === null
+  ? <span className="sticker" data-unknown title={rarity.label}><span><b>?</b><br />have it</span></span>
+  : <span className="sticker" title={`${rarity.label}. ${count(rarity.have)} people on Discogs have it${rarity.want === null ? '' : `, ${count(rarity.want)} want it`}.`}><span><b>{count(rarity.have)}</b><br />have it</span></span>;
 
 export function Toasts() {
   const { items, dismiss } = useToasts();

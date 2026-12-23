@@ -513,7 +513,7 @@ function DefaultCaption({ item }: { item: RecordItem }): ReactNode {
       <p className="crate-origin">{c.year ?? 'Year unknown'}<span>{c.country ? `Released in ${c.country}` : 'Release country unknown'}</span></p>
       {facts.map((f) => <p key={f} className="crate-fact" dir="auto" title={f}>{f}</p>)}
     </div>
-    <div className="crate-rarity"><RaritySticker rarity={c.rarity} /><p>{c.rarity.label}<span>{count(c.rarity.want)} want it</span></p></div>
+    <div className="crate-rarity"><RaritySticker rarity={c.rarity} /><p>{c.rarity.label}{c.rarity.want !== null && <span>{count(c.rarity.want)} want it</span>}</p></div>
   </>;
 }
 const CaptionGhost = () => <div className="crate-caption crate-caption-ghost" aria-hidden><i style={{ width: '88%' }} /><i style={{ width: '54%' }} /><i style={{ width: '66%' }} /></div>;

@@ -5,6 +5,7 @@
  *     --data=<folder>    keep the database there, to test a restart (default: a new temporary folder, removed on exit)
  *     --latency=<ms>     delay every upstream answer (default 120)
  *     --fast             no 60 a minute and 1 a second limits. Leave it off to feel the real pace.
+ *     --strict           year ranges, sorting by owners and exact country names all misbehave
  *     --no-token         as if .env were empty
  *     --bad-token        a token Discogs refuses
  *     --offline          start with everything unreachable
@@ -17,11 +18,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startFakeUpstream } from './server';
+import { startFakeUpstream, STRICT } from './server';
 
 const args = process.argv.slice(2), has = (f: string) => args.includes(`--${f}`), value = (f: string) => args.find((a) => a.startsWith(`--${f}=`))?.slice(f.length + 3);
 const port = args.find((a) => /^\d+$/.test(a)) ?? '5101', keep = value('data'), data = keep ?? mkdtempSync(join(tmpdir(), 'world-crate-'));
-const fake = await startFakeUpstream(0, { latency: Number(value('latency') ?? 120), offline: has('offline'), ...(has('fast') ? { rateLimit: 100_000 } : {}) });
+const fake = await startFakeUpstream(0, { latency: Number(value('latency') ?? 120), offline: has('offline'), ...(has('strict') ? STRICT : {}), ...(has('fast') ? { rateLimit: 100_000 } : {}) });
 Object.assign(process.env, fake.env, { PORT: port, WORLD_CRATE_DATA: data }, has('fast') ? { WORLD_CRATE_TEST_RATE: '100000', WORLD_CRATE_TEST_MB_GAP: '20' } : {});
 if (has('no-token')) delete process.env.DISCOGS_TOKEN;
 if (has('bad-token')) process.env.DISCOGS_TOKEN = 'bad-token';

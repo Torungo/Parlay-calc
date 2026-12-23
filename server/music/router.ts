@@ -4,8 +4,8 @@ import { DECADES, type Filters, GENRES } from '../../shared/types';
 import { HttpError } from '../lib/http';
 import { anywhere, randomRecord } from './anywhere';
 import { digArtists, digProgress } from './artists';
-import { cached, newCtx, TTL } from './cache';
-import { counts } from './counts';
+import { cached, newCtx, staleNotice, TTL } from './cache';
+import { counts, lookingAt } from './counts';
 import { digReleased } from './dig';
 import { parseRelease } from './discogs';
 import { getImage, pruneImages } from './images';
@@ -53,6 +53,7 @@ musicRouter.post('/status/recheck', handle((_q, _r, signal) => recheck(signal)))
 musicRouter.get('/dig', handle((q, _r, signal) => {
   requireToken();
   const c = readCountry(one(q, 'country')), f = readFilters(q), seed = whole(one(q, 'seed') ?? '0', 'The seed', -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+  lookingAt(c);
   return f.mode === 'artists' ? digArtists(c, f, seed, signal) : digReleased(c, f, seed, newCtx(INTERACTIVE, signal));
 }));
 musicRouter.get('/dig/:digId', handle((q) => { requireToken(); return digProgress(String(q.params.digId)); }));
@@ -70,7 +71,7 @@ musicRouter.get('/release/:id', handle(async (q, _r, signal) => {
   let raw: unknown;
   try { raw = await cached<unknown>(`release:1:${id}`, 'release', null, TTL.release, ctx, () => discogs(`/releases/${id}`, {}, ctx)); }
   catch (e) { if (e instanceof HttpError && e.code === 'not_found') throw new HttpError(404, 'not_found', 'Discogs no longer has this record.'); throw e; }
-  const d = parseRelease(raw, pastedFor(id));
+  const d = parseRelease(raw, pastedFor(id), staleNotice(ctx));
   if (!d) throw new HttpError(502, 'upstream', 'Discogs sent an answer we could not read.');
   return d;
 }));

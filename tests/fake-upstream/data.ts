@@ -19,8 +19,9 @@ const STYLES: Record<string, string[]> = {
 const GENRE_WEIGHT: Record<string, number> = { Blues: 2, 'Brass & Military': 1, "Children's": 1, Classical: 5, Electronic: 16, 'Folk, World, & Country': 11, 'Funk / Soul': 6, 'Hip Hop': 5, Jazz: 6, Latin: 6, 'Non-Music': 2, Pop: 18, Reggae: 3, Rock: 20, 'Stage & Screen': 3 };
 const GENRES = Object.keys(STYLES), CELLS: { genre: string; style: string }[] = GENRES.flatMap((genre) => STYLES[genre].map((style) => ({ genre, style })));
 const DECADE_WEIGHT = [2, 3, 8, 8, 12, 45, 110, 190, 210, 170, 110, 80, 30];
-/** Years a former state could release records in. */
-const STATE_YEARS: Record<string, [number, number]> = Object.fromEntries(COUNTRIES.flatMap((c) => c.historical.map((h) => [h.name, [h.from, h.to]])));
+/** Years a former state existed. A few of its records are dated outside them, as on the real site. Present countries (Palestine) have none. */
+const STATE_YEARS: Record<string, [number, number]> = {};
+for (const h of COUNTRIES.flatMap((c) => c.historical)) if (!COUNTRIES.some((c) => c.discogs.includes(h.name))) { const s = STATE_YEARS[h.name] ??= [h.from, h.to]; s[0] = Math.min(s[0], h.from); s[1] = Math.max(s[1], h.to); }
 /** Real totals for the five test searches, from CONTRACT.md. */
 const FIXED: { country: string; genre: string | null; style?: string; decade: number; total: number }[] = [
   { country: 'Panama', genre: 'Latin', decade: 1970, total: 1684 }, { country: 'Ethiopia', genre: 'Jazz', decade: 1970, total: 184 },
@@ -47,7 +48,8 @@ function table(country: string): Int32Array {
   const ci = NAMES.indexOf(country), total = TOTALS[country], span = STATE_YEARS[country] ?? [YEAR0, 2100], w: number[] = [];
   for (let y = 0; y < YEARS; y++) for (let g = 0; g < CELLS.length; g++) {
     const year = YEAR0 + y, inside = y === UNDATED || (year >= span[0] && year <= span[1]);
-    w.push(inside ? (y === UNDATED ? 40 : DECADE_WEIGHT[Math.floor(y / 10)] / 10) * GENRE_WEIGHT[CELLS[g].genre] * (0.25 + mix(ci, g) ** 2 * 3) * (0.7 + mix(ci, y, g) * 0.6) : 0);
+    const mandate = country === 'Palestine' && year >= 1920 && year <= 1948 ? 14 : 1; // so that Israel's share of the name is not empty
+    w.push(mandate * (inside ? 1 : 0.03) * ((y === UNDATED ? 40 : DECADE_WEIGHT[Math.floor(y / 10)] / 10) * GENRE_WEIGHT[CELLS[g].genre] * (0.25 + mix(ci, g) ** 2 * 3) * (0.7 + mix(ci, y, g) * 0.6)));
   }
   t = new Int32Array(w.length);
   let left = total;
@@ -74,7 +76,7 @@ const COLOR_TEXT = ['Red', 'Clear, 180g', 'Blue Marbled', 'White labels', 'Orang
 
 export type Rec = {
   id: number; country: string; year: number | null; genres: string[]; styles: string[]; artist: string; artistId: number; variation: boolean; title: string; label: string | null; catno: string;
-  formats: string[]; have: number; want: number; master: number; art: 'ok' | 'spacer' | 'none'; seed: number;
+  formats: string[]; have: number | null; want: number | null; master: number; art: 'ok' | 'spacer' | 'none'; seed: number;
 };
 export type Artist = { id: number; name: string; variations: string[]; home: string };
 
@@ -87,12 +89,13 @@ function finish(id: number, country: string, year: number | null, genre: string,
   const numbered = r(7) < 0.12 ? `${artist} (${2 + Math.floor(r(8) * 5)})` : artist, various = artistId === 0 && r(9) < 0.05;
   const single = r(10) < 0.3, art = r(11) < 0.05 ? 'none' as const : r(11) < 0.1 ? 'spacer' as const : 'ok' as const, seed = Math.floor(r(12) * 2 ** 31);
   // One genre and one style each, so totals always agree with the search.
+  const silent = r(25) < 0.04; // Discogs sent no owner counts
   return {
     id, country, year, genres: [genre], styles: [style], artist: artistId ? artist : various ? 'Various' : numbered, artistId, variation: false,
     title: single ? `TEST ${pick(A, r(13))} ${pick(B, r(14))} / ${pick(A, r(15))} ${pick(B, r(16))}` : `TEST ${pick(A, r(13))} ${pick(B, r(14))}`,
     label: r(17) < 0.04 ? null : pick(LABEL, r(18)), catno: r(19) < 0.08 ? 'none' : `TST-${1000 + Math.floor(r(20) * 9000)}`,
     formats: single ? ['Vinyl', '7"', '45 RPM', 'Single'] : (year ?? 0) >= 1990 && r(21) < 0.5 ? ['CD', 'Album'] : ['Vinyl', 'LP', 'Album', 'Stereo'],
-    have, want: Math.floor(have * r(22) * 1.6 + r(23) * 9), master: r(24) < 0.3 ? 0 : Math.floor(id / 3) + 7, art, seed,
+    have: silent ? null : have, want: silent ? null : Math.floor(have * r(22) * 1.6 + r(23) * 9), master: r(24) < 0.3 ? 0 : Math.floor(id / 3) + 7, art, seed,
   };
 }
 
@@ -107,7 +110,12 @@ export function artistFor(iso: string, k: number): Artist & { localName: string 
   return { id: (ci + 1) * 100_000 + k, name: r(4) < 0.2 ? `${latin} (2)` : latin, variations: [`${latin.split(' ').slice(0, 2).join(' ')} ${iso}${k}`], home, localName: LOCAL[iso] && r(5) < 0.6 ? `${LOCAL[iso]} ${k}` : null, linked: r(6) < 0.8, tags: r(7) < 0.5 ? [genre.toLowerCase().split(/[ ,/]/)[0], pick(STYLES[genre], r(8)).toLowerCase()] : [], begin: r(9) < 0.5 ? 1920 + Math.floor(r(10) * 85) : null };
 }
 export const artistById = (id: number) => { const ci = Math.floor(id / 100_000) - 1, k = id % 100_000; return ISO[ci] && k < peopleCount(ISO[ci]) ? artistFor(ISO[ci], k) : null; };
-/** A few records each, mostly at home, some abroad, plus one by a namesake who must be rejected. */
+/**
+ * A few records each, mostly at home, some abroad. Four of them are traps by other people: a namesake with another number (2),
+ * a compilation (4), a longer band name that starts with this one (6), and somebody whose name was varied to the same text (7).
+ */
+const TRAPS = [2, 4, 6, 7];
+export const mainRecordsOf = (a: Artist): Rec[] => recordsOf(a).filter((r) => !TRAPS.includes((r.id - ARTIST_BASE - 1) % 100));
 export function recordsOf(a: Artist): Rec[] {
   const n = Math.floor(mix(a.id, 1) * 14), out: Rec[] = [];
   for (let k = 0; k < n; k++) {
@@ -117,6 +125,9 @@ export function recordsOf(a: Artist): Rec[] {
     else if (k === 3) { rec.artist = `${a.variations[0]}*`; rec.variation = true; }
     else if (k === 4) rec.artist = `Various`;
     else if (k === 5) rec.artist = `${a.name}, TEST Guest & Friends`;
+    else if (k === 6) rec.artist = `${a.name}, Wind & Fire`;
+    else if (k === 7) rec.artist = `${a.variations[0]}*`;
+    if (TRAPS.includes(k) && rec.master) rec.master = id + 1e14; // never the same work as a real one
     out.push(rec);
   }
   return out;
@@ -136,7 +147,7 @@ export function countryNames(country: string | null, exact: boolean): string[] {
   if (country === null) return NAMES.slice(0, 40);
   if (exact) return NAMES.filter((n) => n === country);
   const want = country.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
-  return NAMES.filter((n) => n === country || (!/&|Europe|America/.test(n) && want.every((w) => n.toLowerCase().split(/[^\p{L}]+/u).includes(w))));
+  return NAMES.filter((n) => n === country || (!/&|Europe|\bAmerica\b/.test(n) && want.every((w) => n.toLowerCase().split(/[^\p{L}]+/u).includes(w))));
 }
 type Block = { ci: number; cell: number; size: number };
 const plans = new Map<string, { blocks: Block[]; ends: number[]; total: number }>();
@@ -167,7 +178,7 @@ function byOwners(p: ReturnType<typeof plan>, key: string, asc: boolean): Rec[] 
   let out = orders.get(key);
   if (out) return out;
   const nth = (b: Block, i: number) => fromCell(b.ci, b.cell, asc ? b.size - 1 - i : i, b.size);
-  const heap = p.blocks.map((b) => ({ b, i: 0, rec: nth(b, 0) })), less = (x: (typeof heap)[0], y: (typeof heap)[0]) => (asc ? x.rec.have < y.rec.have : x.rec.have > y.rec.have);
+  const heap = p.blocks.map((b) => ({ b, i: 0, rec: nth(b, 0) })), owned = (h: (typeof heap)[0]) => h.rec.have ?? 0, less = (x: (typeof heap)[0], y: (typeof heap)[0]) => (asc ? owned(x) < owned(y) : owned(x) > owned(y));
   const sink = (i: number) => { for (;;) { let m = i; for (const c of [2 * i + 1, 2 * i + 2]) if (c < heap.length && less(heap[c], heap[m])) m = c; if (m === i) return; [heap[i], heap[m]] = [heap[m], heap[i]]; i = m; } };
   for (let i = heap.length >> 1; i >= 0; i--) sink(i);
   out = [];

@@ -8,7 +8,7 @@ import { upstreams, USER_AGENT } from './config';
 
 const HOSTS = new Set(['i.discogs.com', 'img.discogs.com']);
 const DIR = resolve(DATA_DIR, 'img');
-export const MAX_BYTES = 12 * 1024 * 1024, MAX_DISK = 3 * 1024 ** 3;
+export const MAX_BYTES = 12 * 1024 * 1024, MAX_DISK = 2 * 1024 ** 3;
 // SVG is left out: opened on its own it could run scripts as this app.
 const TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' };
 
@@ -23,6 +23,7 @@ export function allowedImage(raw: unknown): URL | null {
 export const imagePath = (raw: unknown): string | null => (allowedImage(raw) ? `/api/img?u=${encodeURIComponent(raw as string)}` : null);
 
 export type Picture = { type: string; bytes: Buffer };
+let downloads = 0;
 const inFlight = new Map<string, Promise<Picture>>();
 let active = 0;
 const line: (() => void)[] = [];
@@ -48,6 +49,7 @@ async function load(u: URL, key: string): Promise<Picture> {
   }
   return slot(async () => {
     const pic = await download(u);
+    if (++downloads % 300 === 0) void pruneImages();
     // A failed write (full disk, file in use) must not lose the picture we already have.
     try {
       await mkdir(resolve(DIR, key.slice(0, 2)), { recursive: true });
@@ -87,7 +89,7 @@ async function download(start: URL): Promise<Picture> {
   throw new HttpError(502, 'upstream', 'The cover keeps moving to another address.');
 }
 
-/** Once per start: when the folder is over the limit, drop the oldest pictures. */
+/** At the start and every 300 downloads: when the folder is over the limit, drop the oldest pictures. */
 export async function pruneImages(max = MAX_DISK): Promise<void> {
   const files: { path: string; size: number; at: number }[] = [];
   for (const d of await readdir(DIR).catch(() => [])) for (const f of await readdir(resolve(DIR, d)).catch(() => [])) {

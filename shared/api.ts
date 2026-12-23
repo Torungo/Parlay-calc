@@ -39,7 +39,7 @@ export const api = {
   dig: (country: CountryId, f: Filters, seed: number, signal?: AbortSignal) => call<Crate>('GET', `/api/dig?country=${country}&seed=${seed}&${filterParams(f)}`, undefined, signal),
   digProgress: (digId: string, signal?: AbortSignal) => call<Crate>('GET', `/api/dig/${encodeURIComponent(digId)}`, undefined, signal),
   /** "Dig" button: one random record within filters. country null = anywhere. */
-  random: (country: CountryId | null, f: Filters, signal?: AbortSignal) => call<{ card: ReleaseCard; countryId: CountryId }>('GET', `/api/random?${filterParams(f)}${country ? `&country=${country}` : ''}`, undefined, signal),
+  random: (country: CountryId | null, f: Filters, signal?: AbortSignal) => call<{ card: ReleaseCard; countryId: CountryId; notice: string | null }>('GET', `/api/random?${filterParams(f)}${country ? `&country=${country}` : ''}`, undefined, signal),
   /** "Take me anywhere": random country, genre and decade that really has records. */
   anywhere: (signal?: AbortSignal) => call<Crate>('GET', '/api/anywhere', undefined, signal),
   release: (id: number, signal?: AbortSignal) => call<ReleaseDetail>('GET', `/api/release/${id}`, undefined, signal),

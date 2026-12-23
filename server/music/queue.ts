@@ -7,9 +7,11 @@
  * - A job may throw `Retry`. With `pauseAll` the whole queue waits, because a 429 is about all of us.
  * - Background jobs run only when nothing else is waiting or running, and `backgroundReserve` sends stay free.
  * - Same key while waiting or running = same request. A job whose waiters have all left is dropped before it is sent.
+ * - Once sent, a request is paid for: leaving no longer cancels it, so the caller still gets to cache the answer.
  */
+/** `now` must only ever move forward. The wall clock does not: a daylight or time server change would stall or flood the queue. */
 export type Clock = { now(): number; setTimeout(fn: () => void, ms: number): unknown; clearTimeout(h: unknown): void };
-export const realClock: Clock = { now: () => Date.now(), setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout) };
+export const realClock: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout) };
 
 export const INTERACTIVE = 0, PROGRESSIVE = 1, BACKGROUND = 2;
 export type Priority = 0 | 1 | 2;
@@ -20,11 +22,12 @@ export class Retry extends Error {
 export const abortError = (): Error => new DOMException('No longer needed', 'AbortError');
 export const isAbort = (e: unknown): boolean => (e as Error | null)?.name === 'AbortError';
 
-type Waiter = { resolve(v: unknown): void; reject(e: unknown): void; leave(): void };
-type Job = { key: string; run: () => Promise<unknown>; priority: Priority; seq: number; attempts: number; notBefore: number; running: boolean; waiters: Set<Waiter> };
+type Waiter = { resolve(v: unknown): void; reject(e: unknown): void; gone(): boolean; leave(): void };
+type Job = { key: string; run: () => Promise<unknown>; priority: Priority; seq: number; attempts: number; /** which pause it was sent after */ epoch: number; notBefore: number; running: boolean; waiters: Set<Waiter> };
 export type QueueOptions = {
   limit: number; windowMs: number; margin?: number; backgroundReserve?: number; concurrency?: number;
   backoffMs?: number; maxBackoffMs?: number; clock?: Clock;
+  onSend?: () => void;
 };
 
 export class RateQueue {
@@ -32,6 +35,7 @@ export class RateQueue {
   private log: number[] = []; // send times inside the window, oldest first
   private pausedUntil = 0;
   private pauses = 0;
+  private epoch = 0;
   private seq = 0;
   private timer: unknown = null;
   private clock: Clock;
@@ -39,6 +43,13 @@ export class RateQueue {
   remaining: number | null = null;
 
   constructor(private o: QueueOptions) { this.clock = o.clock ?? realClock; this.limit = o.limit; }
+
+  /** Sends made before a restart, as how long ago each was. */
+  restore(agesMs: number[]): void {
+    const now = this.clock.now();
+    this.log.push(...agesMs.filter((a) => a >= 0 && a < this.o.windowMs).map((a) => now - a));
+    this.log.sort((a, b) => a - b);
+  }
 
   get publishedLimit(): number { return this.limit; }
   get capacity(): number { return Math.max(1, this.limit - (this.o.margin ?? Math.max(2, Math.ceil(this.limit / 12)))); }
@@ -49,17 +60,19 @@ export class RateQueue {
     const priority = opts.priority ?? INTERACTIVE;
     if (opts.signal?.aborted) return Promise.reject(abortError());
     let job = this.jobs.get(key);
-    if (!job) { job = { key, run, priority, seq: this.seq++, attempts: 0, notBefore: 0, running: false, waiters: new Set() }; this.jobs.set(key, job); }
+    if (!job) { job = { key, run, priority, seq: this.seq++, attempts: 0, epoch: 0, notBefore: 0, running: false, waiters: new Set() }; this.jobs.set(key, job); }
     else if (priority < job.priority) job.priority = priority; // someone in a hurry joined
     const mine = job;
     return new Promise<T>((resolve, reject) => {
       const onAbort = () => {
+        if (mine.running) return; // already sent: let the answer arrive and be kept
         w.leave(); reject(abortError());
-        if (!mine.waiters.size && !mine.running) { this.jobs.delete(key); this.pump(); }
+        if (!mine.waiters.size) { this.jobs.delete(key); this.pump(); }
       };
       const w: Waiter = {
         resolve: (v) => { w.leave(); resolve(v as T); },
         reject: (e) => { w.leave(); reject(e); },
+        gone: () => opts.signal?.aborted ?? false,
         leave: () => { mine.waiters.delete(w); opts.signal?.removeEventListener('abort', onAbort); },
       };
       mine.waiters.add(w);
@@ -107,7 +120,8 @@ export class RateQueue {
         return;
       }
       this.log.push(now);
-      next.running = true;
+      this.o.onSend?.();
+      next.running = true; next.epoch = this.epoch;
       void this.execute(next);
     }
   }
@@ -116,22 +130,25 @@ export class RateQueue {
     job.attempts++;
     try {
       const v = await job.run();
-      this.pauses = 0;
+      if (job.epoch === this.epoch) this.pauses = 0;
       this.finish(job, (w) => w.resolve(v));
     } catch (e) {
       if (!(e instanceof Retry)) this.finish(job, (w) => w.reject(e));
       else if (job.attempts >= (e.opts.maxAttempts ?? 5)) { if (e.opts.pauseAll) this.pause(e, job); this.finish(job, (w) => w.reject(e.reason)); }
-      else if (!job.waiters.size) this.jobs.delete(job.key);
       else {
         if (e.opts.pauseAll) this.pause(e, job);
         else job.notBefore = this.clock.now() + (e.opts.afterMs ?? this.backoff(job.attempts));
         job.running = false; // keeps its place in line
+        for (const w of [...job.waiters]) if (w.gone()) w.reject(abortError());
+        if (!job.waiters.size) this.jobs.delete(job.key);
       }
     }
     this.pump();
   }
-  private pause(e: Retry, _job: Job) {
-    this.pauses++;
+  private pause(e: Retry, job: Job) {
+    // Several requests refused at the same moment are one refusal. Only a request sent after the last pause makes the next one longer.
+    if (job.epoch !== this.epoch) { if (e.opts.afterMs) this.pausedUntil = Math.max(this.pausedUntil, this.clock.now() + e.opts.afterMs); return; }
+    this.epoch++; this.pauses++;
     this.pausedUntil = Math.max(this.pausedUntil, this.clock.now() + (e.opts.afterMs ?? this.backoff(this.pauses)));
   }
   private backoff(n: number) { return Math.min(this.o.maxBackoffMs ?? 60_000, (this.o.backoffMs ?? 5_000) * 2 ** (n - 1)); }

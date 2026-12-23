@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RawCard } from './discogs';
 import { rarity } from './rarity';
-import { bias, type Candidate, family, inYear, matches, pickCards, planPages, type Query, rngFrom, weighted, yearsOf } from './sample';
+import { bias, type Candidate, cut, family, inYear, matches, pickCards, planPages, type Query, rngFrom, weighted, yearsOf } from './sample';
 
 const q = (o: Partial<Query> = {}): Query => ({ country: 'Panama', genre: null, style: null, year: null, ...o });
 const card = (id: number, have = 0, masterId: number | null = null, more: Partial<RawCard> = {}): RawCard => ({ id, title: 't', artist: 'a', rawArtist: 'a', year: 1975, country: 'Panama', countryId: 'PA', genres: ['Latin'], styles: ['Salsa'], formats: [], label: null, catno: null, thumb: null, cover: null, rarity: rarity(have, 0), masterId, ...more });
@@ -51,6 +51,16 @@ describe('page plans', () => {
   });
 });
 
+describe('own names', () => {
+  it('always plan one page of the country itself', () => {
+    for (let i = 0; i < 200; i++) expect(planPages([{ q: q({ country: 'Croatia' }), total: 150, weight: 1, own: true }, { q: q({ country: 'Yugoslavia' }), total: 9000, weight: 9000, own: false }], 3, i % 2 ? 0.8 : 0, rngFrom(`${i}`), open, none)[0].q.country).toBe('Croatia');
+  });
+  it('cuts year ranges', () => {
+    expect([cut('1990-1999', '1918-1991'), cut('1990-1999', '1980-1990'), cut('1990-1999', '1918-1980'), cut('1920-1948', '1920-1948')]).toEqual(['1990-1991', '1990', null, '1920-1948']);
+    for (let i = 0; i < 200; i++) for (const p of planPages([{ q: q({ year: '1918-1991' }), total: 60_000, weight: 1 }], 2, 0, rngFrom(`${i}`), { sortHave: true, range: i % 2 === 0 }, none)) { const [a, b = a] = p.q.year!.split('-').map(Number); expect(a).toBeGreaterThanOrEqual(1918); expect(b).toBeLessThanOrEqual(1991); expect(b - a).toBeLessThan(10); if (i % 2) expect(a).toBe(b); }
+  });
+});
+
 describe('choosing cards', () => {
   const pool = (n: number): Candidate[] => Array.from({ length: n }, (_, i) => ({ card: card(i + 1, i), weight: 1 }));
   it('does not depend on the order things arrived in', () => {
@@ -58,8 +68,12 @@ describe('choosing cards', () => {
     expect(ids(p)).toEqual(ids([...p].reverse())); expect(new Set(ids([...p, ...p])).size).toBe(60);
   });
   it('leans the way the slider points', () => {
-    const mean = (r: number) => pickCards(pool(400), 60, bias(r), rngFrom('s')).reduce((a, c) => a + c.rarity.have, 0) / 60;
+    const mean = (r: number) => pickCards(pool(400), 60, bias(r), rngFrom('s')).reduce((a, c) => a + (c.rarity.have ?? 0), 0) / 60;
     expect(mean(100)).toBeLessThan(120); expect(mean(0)).toBeGreaterThan(280); expect(mean(50)).toBeGreaterThan(150); expect(mean(50)).toBeLessThan(250); expect(bias(51)).toBe(0);
+  });
+  it('treats unknown owner counts as neither rare nor common', () => {
+    const share = (r: number) => { let n = 0; for (let i = 0; i < 30; i++) n += pickCards([...pool(200), ...Array.from({ length: 200 }, (_, k) => ({ card: { ...card(1000 + k), rarity: rarity(null, null) }, weight: 1 }))], 60, bias(r), rngFrom(`${i}`)).filter((c) => c.rarity.have === null).length; return n / 1800; };
+    expect(share(50)).toBeGreaterThan(0.4); expect(share(50)).toBeLessThan(0.6); expect(Math.abs(share(100) - share(0))).toBeLessThan(0.08);
   });
   it('shows one pressing per master, unless there is room', () => {
     const same = Array.from({ length: 50 }, (_, i) => ({ card: card(i + 1, 0, 99), weight: 1 })), others = Array.from({ length: 80 }, (_, i) => ({ card: card(100 + i), weight: 1 }));

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { BACKGROUND, type Clock, INTERACTIVE, PROGRESSIVE, RateQueue, Retry } from './queue';
+import { describe, expect, it, vi } from 'vitest';
+import { BACKGROUND, type Clock, INTERACTIVE, PROGRESSIVE, RateQueue, realClock, Retry } from './queue';
 
 class FakeClock implements Clock {
   t = 1_000_000; private id = 0; private timers = new Map<number, { at: number; fn: () => void }>();
@@ -77,6 +77,36 @@ describe('429 and failures', () => {
     await clock.advance(29_000); expect(tries).toBe(1);
     await clock.advance(2_000); expect(tries).toBe(2);
     await failed;
+  });
+});
+
+describe('moments that used to break it', () => {
+  it('six refusals at once pause like one', async () => {
+    const { clock, q } = setup({ backoffMs: 5_000 }), tries: number[] = [];
+    const all = Array.from({ length: 6 }, (_, i) => q.add(`k${i}`, async () => { tries.push(clock.now()); if (tries.length <= 6) throw new Retry(new Error('429'), { pauseAll: true }); return i; }));
+    await flush(); expect(tries).toHaveLength(6); expect(q.pausedForMs).toBe(5_000);
+    await clock.advance(5_001); expect(await Promise.all(all)).toEqual([0, 1, 2, 3, 4, 5]); expect(tries).toHaveLength(12);
+  });
+  it('a request already sent is finished and handed over, even if nobody waits', async () => {
+    const { q } = setup(), a = new AbortController(); let done = (_: string) => {};
+    const p = q.add('x', () => new Promise<string>((r) => { done = r; }), { signal: a.signal });
+    a.abort(); done('kept'); expect(await p).toBe('kept');
+  });
+  it('but it is not retried', async () => {
+    const { clock, q } = setup(), a = new AbortController(); let tries = 0, fail = (_: Error) => {};
+    const p = expect(q.add('x', () => { tries++; return new Promise<string>((_, no) => { fail = no; }); }, { signal: a.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    a.abort(); fail(new Retry(new Error('500'))); await p; await clock.advance(60_000); expect(tries).toBe(1); expect(q.queued).toBe(0);
+  });
+  it('counts sends from before a restart', async () => {
+    const { clock, q, sent, add } = setup();
+    q.restore([...Array(50).fill(10_000), 70_000, -5]);
+    for (let i = 0; i < 30; i++) void add(`k${i}`);
+    await clock.advance(49_000); expect(sent).toHaveLength(5); await clock.advance(2_000); expect(sent).toHaveLength(30);
+  });
+  it('does not care about the wall clock', () => {
+    const before = realClock.now(), wall = Date.now(), spy = vi.spyOn(Date, 'now');
+    for (const jump of [-3_600_000, 3_600_000]) { spy.mockReturnValue(wall + jump); expect(Math.abs(realClock.now() - before)).toBeLessThan(5_000); expect(realClock.now()).toBeGreaterThanOrEqual(before); }
+    spy.mockRestore();
   });
 });
 

@@ -11,6 +11,8 @@ const obj = (v: unknown): Obj => (v !== null && typeof v === 'object' && !Array.
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : null);
 const int = (v: unknown): number => { const n = typeof v === 'string' ? Number.parseInt(v, 10) : v; return typeof n === 'number' && Number.isFinite(n) ? Math.trunc(n) : 0; };
+/** An owner count, or null when Discogs sent none. Never zero for missing. */
+const countOf = (v: unknown): number | null => (typeof v === 'number' || (typeof v === 'string' && /^\d+$/.test(v)) ? int(v) : null);
 const strings = (v: unknown): string[] => [...new Set((Array.isArray(v) ? v : [v]).map(str).filter((s): s is string => s !== null))];
 const known = (s: string | null): string | null => (s && !/^(none|not on label)$/i.test(s) ? s : null);
 /** "1973", 1973, "1973-05-00" and "197?" all occur. Only a whole plausible year counts. */
@@ -40,7 +42,7 @@ export function parseSearchResult(v: unknown): RawCard | null {
     genres: strings(r.genre), styles: strings(r.style), formats: strings(r.format),
     label: known(strings(r.label)[0] ?? null), catno: known(str(r.catno)),
     thumb: imagePath(r.thumb), cover: imagePath(r.cover_image) ?? imagePath(r.thumb),
-    rarity: rarity(int(c.have), int(c.want)),
+    rarity: rarity(countOf(c.have), countOf(c.want)),
     masterId: int(r.master_id) || null, rawArtist,
   };
 }
@@ -103,7 +105,7 @@ export function vinylColor(formats: unknown): string | null {
 }
 
 export type Pasted = { trackKey: string; video: Video }[];
-export function parseRelease(v: unknown, pasted: Pasted): ReleaseDetail | null {
+export function parseRelease(v: unknown, pasted: Pasted, notice: string | null = null): ReleaseDetail | null {
   const r = obj(v), id = int(r.id);
   if (id <= 0) return null;
   const artist = joinArtists(r.artists) ?? 'Unknown artist', title = str(r.title) ?? 'Untitled', year = parseYear(r.year) ?? parseYear(r.released);
@@ -117,13 +119,13 @@ export function parseRelease(v: unknown, pasted: Pasted): ReleaseDetail | null {
   const first = obj(list(r.images)[0]), thumb = imagePath(r.thumb) ?? imagePath(first.uri150);
   const c = obj(r.community), country = str(r.country) ?? 'Unknown', tracks = parseTracks(r.tracklist, artist), videos = parseVideos(r.videos);
   const trackVideos: ReleaseDetail['trackVideos'] = {};
-  for (const [key, video] of Object.entries(matchVideos(tracks, videos, artist, title))) trackVideos[key] = { video, source: 'discogs' };
+  for (const [key, video] of Object.entries(matchVideos(tracks, videos, artist, title, [...labels.map((l) => l.name), country, ...strings(r.genres), ...strings(r.styles)]))) trackVideos[key] = { video, source: 'discogs' };
   for (const p of pasted) trackVideos[p.trackKey] = { video: p.video, source: 'pasted' };
   return {
     id, title, artist, year, country, countryId: countryForDiscogsName(country, year),
     genres: strings(r.genres), styles: strings(r.styles), formats, label: labels[0]?.name ?? null, catno: labels[0]?.catno ?? null,
-    thumb: thumb ?? images[0]?.url ?? null, cover: images[0]?.url ?? thumb, rarity: rarity(int(c.have), int(c.want)),
-    tracks, credits: credits(r.extraartists), labels, images, videos, trackVideos, notes: str(r.notes),
+    thumb: thumb ?? images[0]?.url ?? null, cover: images[0]?.url ?? thumb, rarity: rarity(countOf(c.have), countOf(c.want)),
+    tracks, credits: credits(r.extraartists), labels, images, videos, trackVideos, notes: str(r.notes), notice,
     discogsUrl: `https://www.discogs.com/release/${id}`, vinyl: vinylColor(r.formats),
   };
 }
