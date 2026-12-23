@@ -1,0 +1,69 @@
+# Every 30 minutes: fetch games, odds and injuries, run the simulations, freeze and grade predictions, publish the site.
+name: Update and publish
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force_odds:
+        description: Pull fresh odds from The Odds API now (uses up to 6 credits)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # saves predictions and results to the "state" branch
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Test
+        if: github.event_name == 'push'
+        run: npm test
+      - name: Load saved predictions
+        run: |
+          if git ls-remote --exit-code origin state >/dev/null; then
+            git fetch --depth 1 origin state
+            git worktree add -B state state FETCH_HEAD
+          else
+            git worktree add --orphan -b state state
+          fi
+      - name: Fetch, simulate, grade
+        run: npm run update -- state public/data
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          FORCE_ODDS: ${{ inputs.force_odds || 'false' }}
+      - name: Save predictions
+        run: |
+          cd state
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git diff --cached --quiet || git commit -qm "Update $(date -u +'%Y-%m-%d %H:%M') UTC"
+          git push origin state
+      - name: Build site
+        run: NEXT_PUBLIC_BASE="/${GITHUB_REPOSITORY#*/}" npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+      - id: deploy
+        uses: actions/deploy-pages@v4
