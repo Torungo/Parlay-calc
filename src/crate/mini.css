@@ -1,0 +1,20 @@
+.crate-mini { position: relative; width: 100%; container-type: inline-size; text-align: left; color: var(--paper); }
+.crate-mini[data-size='sm'] { width: 148px; }
+.crate-mini-top { position: relative; height: 45cqw; margin: 0 5cqw; overflow: hidden; }
+.crate-mini-top::after { content: ''; position: absolute; z-index: 12; inset: auto 0 0; height: 40%; background: linear-gradient(transparent, rgb(0 0 0 / 0.6)); }
+.crate-mini-sleeve { position: absolute; top: calc(9cqw + var(--drop)); left: var(--in); right: var(--in); aspect-ratio: 1; transform: rotate(var(--turn)); box-shadow: 0 -1px 0 color-mix(in oklab, var(--paper) 55%, var(--ink-0)), 0 -4px 10px rgb(0 0 0 / 0.5); }
+.crate-mini-sleeve[data-at='0'] { --drop: 15cqw; --in: 2cqw; --turn: -0.8deg; }
+.crate-mini-sleeve[data-at='1'] { --drop: 9.5cqw; --in: 3.4cqw; --turn: 0.7deg; }
+.crate-mini-sleeve[data-at='2'] { --drop: 5cqw; --in: 5cqw; --turn: -0.4deg; }
+.crate-mini-sleeve[data-at='3'] { --drop: 1cqw; --in: 6.4cqw; --turn: 0.3deg; }
+.crate-mini-sleeve i { position: absolute; inset: 0; background: color-mix(in oklab, var(--card) 45%, var(--ink-0)); }
+.crate-mini-sleeve b { position: absolute; inset: 0; background: #000; opacity: 0; }
+.crate-mini-sleeve[data-at='1'] b { opacity: 0.22; }
+.crate-mini-sleeve[data-at='2'] b { opacity: 0.4; }
+.crate-mini-sleeve[data-at='3'] b { opacity: 0.55; }
+.crate-mini-tab { position: absolute; z-index: 1; left: 9cqw; top: 1cqw; max-width: 52cqw; height: 9.4cqw; min-height: 17px; padding: 0 5cqw; display: grid; align-items: center; background: var(--card); color: var(--card-ink); clip-path: polygon(3cqw 0, calc(100% - 3cqw) 0, 100% 100%, 0 100%); }
+.crate-mini-tab span { display: block; font: 400 clamp(12px, 5.6cqw, 17px) / 1.2 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crate-mini-card { position: absolute; z-index: 1; top: max(10.2cqw, calc(1cqw + 17px)); left: 6.5cqw; right: 6.5cqw; bottom: 0; border-radius: 2px 2px 0 0; background: var(--card); }
+.crate-mini-face { position: relative; z-index: 2; min-height: 43cqw; padding: 5.5cqw 6.5cqw 6cqw; display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-2); border-top: max(3px, 1.6cqw) solid var(--edge); border-radius: 2px 2px 3px 3px; background: linear-gradient(180deg, var(--ink-3), var(--ink-2) 40%, var(--ink-1)); }
+.crate-mini-name { font: 400 clamp(14px, 8.4cqw, 26px) / 1.18 var(--display); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.crate-mini-count { color: var(--paper-2); font-size: var(--t-xs); }

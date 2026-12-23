@@ -1,0 +1,119 @@
+.app { height: 100%; }
+.app-map { position: fixed; inset: 0; z-index: var(--z-map); }
+
+/* Top strip */
+.app-top { position: fixed; z-index: var(--z-top); inset: 0 0 auto; height: var(--top-h); display: flex; align-items: center; gap: var(--s-1); padding: 0 var(--s-3) 0 var(--s-4); background: var(--ink-0); }
+.app-top:has([aria-expanded='true']) { z-index: var(--z-sheet); } /* an open filter panel hangs over the crate */
+.app-name { margin-right: var(--s-3); font-size: var(--t-md); font-weight: 700; font-stretch: 85%; white-space: nowrap; min-height: 40px; }
+.app-gap { flex: 1; }
+.app-find { display: inline-flex; align-items: center; gap: var(--s-2); min-height: 40px; padding: 0 var(--s-2); border-radius: var(--r-control); color: var(--paper-2); font-weight: 600; white-space: nowrap; }
+.app-find:hover { color: var(--paper); background: var(--ink-2); }
+.app-crates[aria-pressed='true'] { color: var(--paper); }
+.app-digs { display: flex; align-items: center; gap: var(--s-2); }
+.app-digs [aria-busy='true'] .icon, .app-digs [aria-busy='true'] svg { animation: app-dig 0.7s ease-in-out infinite alternate; }
+@keyframes app-dig { from { transform: translateY(-2px); } to { transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) { .app-digs svg { animation: none !important; } }
+.app-help-open { font-weight: 650; }
+kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 12px; color: var(--paper-2); }
+
+/* On the open map */
+.app-foot { position: fixed; z-index: var(--z-top); inset: auto 0 calc(var(--dock) + var(--s-5)); display: grid; justify-items: center; gap: var(--s-3); padding: 0 var(--s-3); pointer-events: none; }
+.app-foot > * { pointer-events: auto; }
+.app-hint { display: flex; align-items: center; gap: var(--s-3); max-width: 100%; min-height: 44px; padding: var(--s-1) var(--s-4); border-radius: var(--r-control); background: var(--ink-1); box-shadow: 0 0 0 1px var(--line); }
+.app-hint:has(.btn) { padding-right: var(--s-1); }
+.app-touch, .app-digs.app-thumb { display: none; }
+
+/* Sheets over the map */
+.app-crate, .app-shelf, .app-playlist { position: fixed; z-index: var(--z-crate); inset: 28dvh 0 var(--dock); display: flex; flex-direction: column; background: var(--ink-1); border-radius: var(--r-sheet) var(--r-sheet) 0 0; box-shadow: var(--shadow-sheet); }
+.app-crate::after, .app-shelf::after, .app-playlist::after { content: ''; position: absolute; inset: 100% 0 auto; height: 60px; background: inherit; } /* the spring may overshoot */
+.app-shelf, .app-playlist { top: var(--top-h); border-radius: 0; background: var(--ink-0); box-shadow: none; }
+.app-head { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-4) var(--s-4) var(--s-2) var(--s-5); }
+.app-head-words { flex: 1; min-width: 0; }
+.app-country { font: 400 clamp(1.75rem, 3.4vw, 2.75rem) / 1.1 var(--display); text-wrap: balance; }
+.app-country[data-long] { font-size: clamp(1.375rem, 2.6vw, 2.125rem); }
+.app-sentence { color: var(--paper-2); }
+.app-sentence:not(:empty) { margin-top: var(--s-1); }
+.app-sentence span + span { margin-left: var(--s-3); padding-left: var(--s-3); border-left: 1px solid var(--line); }
+.app-sleeves { position: relative; flex: 1; min-height: 0; }
+@media (min-width: 1000px) { .app-sleeves { margin-left: var(--dock-video-w); } } /* stands beside the video, not behind it */
+
+/* Messages */
+.app-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); padding: var(--s-1) var(--s-5) var(--s-2); }
+.app-note-title { font-weight: 600; }
+.app-note-body { color: var(--paper-2); }
+.app-note[data-bad='true'] .app-note-title { color: var(--danger); }
+.app-note code, .app-hint code, .app-setup code { padding: 1px 6px; border-radius: 4px; background: var(--ink-3); font: 500 0.93em / 1.5 Consolas, ui-monospace, monospace; }
+.app-note-ways { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.app-way span { color: var(--paper-2); font-weight: 500; }
+.app-progress { width: 180px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.app-progress span { display: block; height: 100%; background: var(--sticker); transform-origin: 0 50%; transition: transform 0.4s ease-out; }
+.app-note[data-empty='true']:not(:has(.app-progress)) { flex: 1; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: var(--s-5); width: min(100%, 680px); padding-top: clamp(var(--s-5), 9dvh, 96px); }
+.app-note[data-empty='true']:not(:has(.app-progress)) .app-note-title { color: var(--paper); font-size: var(--t-xl); font-weight: 650; line-height: 1.15; letter-spacing: -0.01em; text-wrap: balance; }
+.app-note[data-empty='true']:not(:has(.app-progress)) .app-note-body { margin-top: var(--s-3); font-size: var(--t-md); max-width: 52ch; }
+
+/* Token steps */
+.app-setup { position: fixed; inset: 0 0 var(--dock); z-index: var(--z-sheet); overflow: auto; background: var(--ink-0); outline: none; }
+.app-setup-page { width: min(100%, 680px); margin: 0 auto; padding: clamp(var(--s-5), 8vh, 88px) var(--s-5) var(--s-7); }
+.app-setup h1 { font-size: clamp(1.75rem, 4vw, 2.5rem); font-weight: 680; line-height: 1.1; letter-spacing: -0.015em; text-wrap: balance; }
+.app-setup-lead { margin: var(--s-4) 0 var(--s-6); max-width: 58ch; color: var(--paper-2); font-size: var(--t-md); }
+.app-setup ol { counter-reset: step; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); }
+.app-setup li { counter-increment: step; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); padding-left: 52px; }
+.app-setup li::before { content: counter(step); position: absolute; left: 0; top: -3px; width: 32px; height: 32px; border-radius: 50%; background: var(--card); color: var(--card-ink); font-weight: 700; line-height: 32px; text-align: center; }
+.app-setup h2 { font-size: var(--t-md); font-weight: 650; }
+.app-setup li p { color: var(--paper-2); max-width: 58ch; }
+.app-setup li p code { color: var(--paper); }
+.app-copy { display: flex; align-items: center; gap: var(--s-2); }
+.app-copy code { flex: 1; padding: 9px var(--s-3) !important; }
+.app-setup a.btn { max-width: 100%; padding-block: var(--s-2); white-space: normal; overflow-wrap: anywhere; color: var(--paper); text-decoration: none; }
+.app-setup-result { margin-top: var(--s-5); color: var(--danger); font-weight: 550; }
+.app-setup-actions { display: flex; gap: var(--s-3); margin-top: var(--s-6); }
+.app-setup-actions .btn { min-height: 48px; padding: 0 var(--s-5); }
+.app-setup-foot { margin-top: var(--s-4); color: var(--paper-2); font-size: var(--t-xs); }
+
+/* Keyboard list */
+.app-help-back { position: fixed; inset: 0 0 var(--dock); z-index: var(--z-sheet); display: grid; place-items: center; padding: var(--s-4); background: rgb(0 0 0 / 0.55); }
+.app-help { width: min(100%, 420px); max-height: 100%; overflow: auto; padding: var(--s-2) var(--s-3) var(--s-4) var(--s-5); border-radius: var(--r-sheet); background: var(--ink-1); box-shadow: 0 0 0 1px var(--line), 0 24px 60px rgb(0 0 0 / 0.6); outline: none; }
+.app-help header { display: flex; align-items: center; justify-content: space-between; }
+.app-help h2 { font-size: var(--t-lg); font-weight: 650; }
+.app-help dl { margin: var(--s-1) 0 0; display: grid; }
+.app-help dl > div { display: grid; grid-template-columns: 116px 1fr; align-items: center; min-height: 36px; }
+.app-help dd { margin: 0; }
+.app-help kbd { margin-right: 4px; color: var(--paper); }
+
+/* YouTube's terms: nothing may lie over the video, not even a dimmed backdrop. So full-window layers stay under the player. */
+.app .map-search { z-index: var(--z-sheet); bottom: var(--dock); }
+
+.toasts { bottom: calc(var(--dock) + var(--s-4)); }
+
+@media (max-width: 1500px) { .app-find kbd { display: none; } }
+@media (min-width: 1200px) and (max-width: 1400px), (max-width: 860px) { .app-find .app-word, .app-crates .app-word { display: none; } }
+@media (hover: none) { .app-mouse, .app-help-open { display: none; } .app-touch { display: inline; } }
+@media (max-width: 720px) {
+  .app-top { gap: 0; padding: 0 var(--s-1) 0 var(--s-3); }
+  .app-name { margin-right: 0; flex: 1; text-align: left; font-size: var(--t-sm); min-height: 44px; }
+  .app-gap, .app-help-open { display: none; }
+  .app-top .app-word { display: none; }
+  .app-top .btn, .app-find { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+  .app-top .btn.main { background: none; color: var(--sticker); }
+  .app-digs { gap: 0; }
+  .app[data-view='map'] .app-top .app-digs { display: none; }
+  .app-digs.app-thumb { display: flex; gap: var(--s-2); width: 100%; max-width: 420px; }
+  .app-thumb .btn { flex: 1; min-height: 48px; background: var(--ink-2); color: var(--paper); }
+  .app-thumb .btn.main { background: var(--sticker); color: var(--sticker-ink); }
+  .app-foot { bottom: calc(var(--dock) + var(--s-4)); }
+  .app-hint { position: fixed; top: calc(var(--top-h) + var(--s-2)); left: var(--s-3); right: var(--s-3); max-width: none; }
+  .app .map-corner { bottom: calc(var(--dock) + var(--s-4) + 48px + var(--s-2)); } /* above the two thumb buttons */
+  .app-head { padding: var(--s-3) var(--s-1) var(--s-1) var(--s-4); gap: 0; }
+  .app-sentence { font-size: var(--t-xs); }
+  .app-sentence span, .app-sentence span + span { display: block; margin: 0; padding: 0; border: 0; }
+  .app-note { padding: var(--s-1) var(--s-4) var(--s-2); }
+  .app-note-title { font-size: var(--t-xs); }
+  .app-note:not([data-empty='true']) .app-note-ways { flex-wrap: nowrap; overflow-x: auto; margin: 0 calc(var(--s-4) * -1); padding: 2px var(--s-4); scrollbar-width: none; }
+  .app-note[data-empty='true']:not(:has(.app-progress)) { justify-content: flex-start; padding-top: var(--s-5); overflow: auto; }
+  .app-note[data-empty='true']:not(:has(.app-progress)) .app-note-title { font-size: 1.5rem; }
+  .app-setup-page { padding-inline: var(--s-4); }
+  .app-setup li { padding-left: 44px; }
+  .app-copy { flex-wrap: wrap; }
+}
+/* Here the video takes 200px off the bottom, so the crate may use what is left of the map. */
+@media (max-width: 999px) { :root.has-player .app-crate { top: calc(var(--top-h) + 56px); } }

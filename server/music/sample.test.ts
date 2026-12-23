@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import type { RawCard } from './discogs';
+import { rarity } from './rarity';
+import { bias, type Candidate, family, inYear, matches, pickCards, planPages, type Query, rngFrom, weighted, yearsOf } from './sample';
+
+const q = (o: Partial<Query> = {}): Query => ({ country: 'Panama', genre: null, style: null, year: null, ...o });
+const card = (id: number, have = 0, masterId: number | null = null, more: Partial<RawCard> = {}): RawCard => ({ id, title: 't', artist: 'a', rawArtist: 'a', year: 1975, country: 'Panama', countryId: 'PA', genres: ['Latin'], styles: ['Salsa'], formats: [], label: null, catno: null, thumb: null, cover: null, rarity: rarity(have, 0), masterId, ...more });
+const open = { sortHave: null, range: null }, none = () => null;
+
+describe('filters', () => {
+  it('needs the exact country text', () => {
+    expect(matches(card(1), q())).toBe(true);
+    expect(matches(card(1, 0, null, { country: 'Papua New Guinea' }), q({ country: 'Guinea' }))).toBe(false);
+    expect(matches(card(1), q({ year: '1970-1979', genre: 'Latin', style: 'Salsa' }))).toBe(true);
+    expect(matches(card(1, 0, null, { year: null }), q({ year: '1970-1979' }))).toBe(false); expect(matches(card(1), q({ genre: 'Jazz' }))).toBe(false);
+  });
+  it('reads years', () => { expect(inYear(1979, '1970-1979')).toBe(true); expect(inYear(1980, '1970-1979')).toBe(false); expect(inYear(1973, '1973')).toBe(true); expect(yearsOf('1970-1979')).toHaveLength(10); });
+});
+
+describe('page plans', () => {
+  it('is the same for the same seed and different for another', () => {
+    const p = (s: string) => JSON.stringify(planPages([{ q: q(), total: 9000, weight: 9000 }], 4, 0, rngFrom(s), open, none));
+    expect(p('a')).toBe(p('a')); expect(p('a')).not.toBe(p('b'));
+  });
+  it('covers the full range of pages, not just the first', () => {
+    const pages = new Set<number>();
+    for (let i = 0; i < 400; i++) for (const p of planPages([{ q: q(), total: 1684, weight: 1 }], 3, 0, rngFrom(`s${i}`), open, none)) { expect(p.page).toBeGreaterThanOrEqual(1); expect(p.page).toBeLessThanOrEqual(17); pages.add(p.page); }
+    expect(pages.size).toBe(17);
+  });
+  it('splits a decade over 10,000 into years, weighted by the sizes it knows', () => {
+    const totals: Record<string, number> = Object.fromEntries(yearsOf('1960-1969').map((y) => [y, y === '1969' ? 9000 : y === '1960' ? 0 : 500])), seen: Record<string, number> = {};
+    for (let i = 0; i < 500; i++) for (const p of planPages([{ q: q({ year: '1960-1969' }), total: 13_000, weight: 1 }], 1, 0, rngFrom(`${i}`), open, (x) => totals[x.year!] ?? null)) {
+      expect(p.q.year).toMatch(/^196\d$/); expect(p.page).toBeLessThanOrEqual(p.q.year === '1969' ? 90 : 5); expect(p.sort).toBeNull(); seen[p.q.year!] = (seen[p.q.year!] ?? 0) + 1;
+    }
+    expect(seen[1960]).toBeUndefined(); expect(seen[1969]).toBeGreaterThan(300); expect(seen[1969]).toBeLessThan(400); expect(Object.keys(seen)).toHaveLength(9);
+  });
+  it('goes decade then year when no decade is set, and still looks at undated records', () => {
+    const kinds = new Set<string>();
+    for (let i = 0; i < 300; i++) for (const p of planPages([{ q: q({ country: 'US' }), total: 4_600_000, weight: 1 }], 1, 0, rngFrom(`${i}`), open, none)) { kinds.add(p.q.year === null ? 'all' : p.q.year.includes('-') ? 'decade' : 'year'); expect(p.page).toBeLessThanOrEqual(100); }
+    expect(kinds.has('year')).toBe(true); expect(kinds.has('all')).toBe(true);
+  });
+  it('uses single years when ranges do not work', () => { for (const p of planPages([{ q: q({ year: '1970-1979' }), total: 800, weight: 1 }], 4, 0.9, rngFrom('x'), { sortHave: true, range: false }, none)) { expect(p.q.year).toMatch(/^197\d$/); expect(p.sort).toBeNull(); } });
+  it('reaches a single year over 10,000 from several sides', () => {
+    const sorts = new Set<string | null>();
+    for (let i = 0; i < 100; i++) for (const p of planPages([{ q: q({ year: '1975' }), total: 50_000, weight: 1 }], 1, 0, rngFrom(`${i}`), open, none)) { sorts.add(p.sort); expect(p.page).toBeLessThanOrEqual(100); }
+    expect(sorts.size).toBe(5);
+  });
+  it('sorts by owners only when leaning, and only while that works', () => {
+    const p = (b: number, sortHave: boolean | null) => planPages([{ q: q(), total: 5000, weight: 1 }], 4, b, rngFrom('z'), { sortHave, range: null }, none).map((x) => x.sort);
+    expect(p(1, true)).toEqual(Array(4).fill('have:asc')); expect(p(-1, null)).toEqual(Array(4).fill('have:desc')); expect(p(0, true)).toEqual(Array(4).fill(null)); expect(p(1, false)).toEqual(Array(4).fill(null));
+  });
+});
+
+describe('choosing cards', () => {
+  const pool = (n: number): Candidate[] => Array.from({ length: n }, (_, i) => ({ card: card(i + 1, i), weight: 1 }));
+  it('does not depend on the order things arrived in', () => {
+    const p = pool(300), ids = (x: Candidate[]) => pickCards(x, 60, 0.3, rngFrom('s')).map((c) => c.id);
+    expect(ids(p)).toEqual(ids([...p].reverse())); expect(new Set(ids([...p, ...p])).size).toBe(60);
+  });
+  it('leans the way the slider points', () => {
+    const mean = (r: number) => pickCards(pool(400), 60, bias(r), rngFrom('s')).reduce((a, c) => a + c.rarity.have, 0) / 60;
+    expect(mean(100)).toBeLessThan(120); expect(mean(0)).toBeGreaterThan(280); expect(mean(50)).toBeGreaterThan(150); expect(mean(50)).toBeLessThan(250); expect(bias(51)).toBe(0);
+  });
+  it('shows one pressing per master, unless there is room', () => {
+    const same = Array.from({ length: 50 }, (_, i) => ({ card: card(i + 1, 0, 99), weight: 1 })), others = Array.from({ length: 80 }, (_, i) => ({ card: card(100 + i), weight: 1 }));
+    expect(pickCards([...same, ...others], 60, 0, rngFrom('a')).filter((c) => c.masterId === 99).length).toBeLessThanOrEqual(1);
+    expect(pickCards(same, 60, 0, rngFrom('a'))).toHaveLength(50);
+  });
+  it('draws strata by their real size', () => {
+    let big = 0;
+    for (let i = 0; i < 40; i++) big += pickCards([...Array.from({ length: 100 }, (_, k) => ({ card: card(k + 1), weight: 90 })), ...Array.from({ length: 100 }, (_, k) => ({ card: card(k + 500), weight: 10 }))], 20, 0, rngFrom(`${i}`)).filter((c) => c.id < 500).length;
+    expect(big / 800).toBeGreaterThan(0.83); expect(big / 800).toBeLessThan(0.95);
+  });
+  it('weighted ignores zero weights', () => { const r = rngFrom('w'); for (let i = 0; i < 50; i++) expect(weighted(['a', 'b'], (x) => (x === 'a' ? 0 : 1), r)).toBe('b'); expect(weighted(['a'], () => 0, r)).toBeNull(); });
+  it('names searches apart', () => { expect(family(q({ genre: 'a,b' }))).not.toBe(family(q({ genre: 'a', style: 'b' }))); });
+});
