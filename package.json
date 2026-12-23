@@ -1,29 +1,42 @@
 {
-  "name": "100k-sims",
+  "name": "world-crate",
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "test": "vitest run",
+    "start": "node scripts/start.mjs",
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "update": "tsx scripts/update.ts",
-    "backtest": "tsx scripts/backtest.ts"
+    "test": "vitest run",
+    "verify": "tsx scripts/verify-live.ts"
   },
   "dependencies": {
-    "@fontsource-variable/archivo": "^5.3.1",
-    "next": "^16.5.3",
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource/dela-gothic-one": "^5.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
+    "d3-geo": "^3.1.2",
+    "express": "^5.3.0",
+    "motion": "^15.0.3",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "topojson-client": "^3.1.0",
+    "tsx": "^4.23.16",
+    "vite": "^8.4.5",
+    "world-atlas": "^2.0.2",
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.5",
+    "@types/d3-geo": "^3.1.1",
+    "@types/express": "^5.0.6",
+    "@types/geojson": "^7946.0.16",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "tailwindcss": "^4.3.5",
-    "tsx": "^4.23.16",
+    "@types/topojson-client": "^3.1.5",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }

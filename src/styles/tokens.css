@@ -1,0 +1,49 @@
+@import '@fontsource/dela-gothic-one/latin.css';
+@import '@fontsource/dela-gothic-one/latin-ext.css';
+@import '@fontsource-variable/instrument-sans/wdth.css';
+
+:root {
+  color-scheme: dark;
+  /* Neutral near-black, very slightly warm. Never tint surfaces with the accent. */
+  --ink-0: #0c0c0b; /* page, map sea */
+  --ink-1: #131312; /* bars, sheets */
+  --ink-2: #1b1b19; /* raised, inputs */
+  --ink-3: #272624; /* hover, unvisited land */
+  --line: #33322f;
+  --paper: #f3f0e9; /* main text */
+  --paper-2: #b4afa4; /* secondary text, 7:1 on ink-1 */
+  --paper-3: #8a857b; /* only for text >= 18px or decoration */
+  --card: #d8cdb4; /* the physical divider card */
+  --card-ink: #1d1a14;
+  --sticker: #ff6a2c; /* THE accent: a fluorescent price sticker. Primary action, current item, map heat, rarity sticker. */
+  --sticker-ink: #1a0b03;
+  --danger: #ff8f7d;
+
+  --display: 'Dela Gothic One', 'Yu Gothic UI', 'Segoe UI', system-ui, sans-serif; /* country names, divider tabs, crate names. Large only, never all-caps by CSS */
+  --text: 'Instrument Sans Variable', 'Segoe UI', 'Nirmala UI', 'Ebrima', system-ui, sans-serif;
+
+  --t-xs: 0.8125rem; --t-sm: 0.9375rem; --t-md: 1.0625rem; --t-lg: 1.375rem; --t-xl: 2rem; --t-2xl: clamp(2.25rem, 5vw, 4rem);
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 36px; --s-7: 56px;
+  --r-sleeve: 2px; --r-control: 6px; --r-sheet: 14px;
+  --shadow-sleeve: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 18px 40px -12px rgb(0 0 0 / 0.75);
+  --shadow-sheet: 0 -20px 60px rgb(0 0 0 / 0.55);
+  --bar-h: 76px; /* player bar */
+  --top-h: 64px;
+  /* Layers */
+  --z-map: 0; --z-top: 20; --z-crate: 30; --z-record: 40; --z-sheet: 50; --z-player: 60; --z-palette: 70; --z-toast: 80;
+}
+@media (max-width: 720px) { :root { --bar-h: 64px; --top-h: 56px; } }
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--ink-0); color: var(--paper); font: 450 var(--t-sm)/1.45 var(--text); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow: hidden; overscroll-behavior: none; }
+h1, h2, h3, p, ul, ol, figure { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.45; }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--sticker); outline-offset: 2px; border-radius: 3px; }
+::selection { background: var(--sticker); color: var(--sticker-ink); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }

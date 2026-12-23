@@ -1,0 +1,19 @@
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 40px; padding: 0 var(--s-4); border-radius: var(--r-control); background: var(--ink-3); font-weight: 600; white-space: nowrap; }
+.btn:hover:not(:disabled) { background: #34322f; }
+.btn.main { background: var(--sticker); color: var(--sticker-ink); font-weight: 700; }
+.btn.main:hover:not(:disabled) { background: #ff7d47; }
+.btn.quiet { background: transparent; color: var(--paper-2); padding: 0 var(--s-2); }
+.btn.quiet:hover:not(:disabled) { color: var(--paper); background: var(--ink-2); }
+.iconbtn { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-control); color: var(--paper-2); flex: none; }
+.iconbtn:hover:not(:disabled) { color: var(--paper); background: var(--ink-3); }
+.iconbtn[aria-pressed='true'] { color: var(--sticker); }
+.field { min-height: 40px; padding: 0 var(--s-3); border-radius: var(--r-control); border: 1px solid var(--line); background: var(--ink-2); width: 100%; }
+.field::placeholder { color: var(--paper-2); }
+textarea.field { padding: var(--s-2) var(--s-3); }
+/* Rarity price sticker */
+.sticker { display: inline-grid; place-items: center; align-content: center; width: 58px; height: 58px; border-radius: 50%; background: var(--sticker); color: var(--sticker-ink); font-size: 11px; line-height: 1.05; font-weight: 650; text-align: center; transform: rotate(-7deg); flex: none; }
+.sticker b { font-size: 17px; font-weight: 750; font-stretch: 85%; }
+.toasts { position: fixed; z-index: var(--z-toast); left: 50%; translate: -50% 0; bottom: calc(var(--bar-h) + 20px); display: grid; gap: var(--s-2); justify-items: center; pointer-events: none; width: max-content; max-width: calc(100vw - 32px); }
+.toast { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); min-height: 48px; border-radius: var(--r-control); background: var(--paper); color: var(--ink-0); font-weight: 550; pointer-events: auto; box-shadow: 0 12px 40px rgb(0 0 0 / 0.5); }
+.toast .btn { background: var(--ink-0); color: var(--paper); min-height: 34px; }
+@media (pointer: coarse) { .btn, .field { min-height: 44px; } .iconbtn { width: 44px; height: 44px; } }
