@@ -142,13 +142,13 @@ async function nflModel(games: Game[]): Promise<Map<string, Inputs>> {
     const starter = (side: 'home' | 'away') => {
       const t = nflTeam(g[side].abbr);
       const listed = side === 'home' ? { id: h?.hqb, name: h?.hqbName } : { id: h?.aqb, name: h?.aqbName };
-      const outs = new Set(teamInj(g[side].abbr).filter((i) => isOut(i) && i.pos === 'QB').map((i) => nameKey(i.name)));
+      const outs = new Map(teamInj(g[side].abbr).filter((i) => isOut(i) && i.pos === 'QB').map((i) => [nameKey(i.name), i.status.toLowerCase()]));
       const use = new Map<string, { name: string; db: number; last: number }>();
       for (const q of hist.qb) if (q.team === t && q.t > seasonStart) { const u = use.get(q.id) ?? { name: q.name, db: 0, last: 0 }; u.db += q.db; u.last = Math.max(u.last, q.t); use.set(q.id, u); }
       const recent = [...use.entries()].sort((a, b) => b[1].last - a[1].last || b[1].db - a[1].db);
       const cand = [...(listed.id ? [[listed.id, { name: listed.name ?? '', db: 0, last: 0 }] as const] : []), ...recent];
       const ok = cand.find(([, u]) => !outs.has(nameKey(u.name)));
-      if (listed.name && outs.has(nameKey(listed.name))) notes.push(`${g[side].short}: ${listed.name} is listed out, so the model uses ${ok ? ok[1].name : 'a typical backup'}.`);
+      if (listed.name && outs.has(nameKey(listed.name))) notes.push(`${g[side].short}: ${listed.name} is listed as ${outs.get(nameKey(listed.name))}, so the model uses ${ok ? ok[1].name : 'a typical backup'}.`);
       return ok ? { id: ok[0], name: ok[1].name } : { id: '', name: 'a typical backup' };
     };
     const hq = starter('home'), aq = starter('away');
