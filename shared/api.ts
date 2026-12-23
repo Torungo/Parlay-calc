@@ -60,7 +60,7 @@ export const api = {
   duplicatePlaylist: (id: string) => call<Playlist>('POST', `/api/playlists/${id}/duplicate`),
   orderPlaylists: (ids: string[]) => call<void>('PUT', '/api/playlists/order', { ids }),
   entries: (playlistId: string) => call<Entry[]>('GET', `/api/playlists/${playlistId}/entries`),
-  addEntry: (playlistId: string, e: NewEntry) => call<Entry>('POST', `/api/playlists/${playlistId}/entries`, e),
+  addEntry: (playlistId: string, e: NewEntry) => call<Entry & { /** it was already in that crate, nothing was added */ existing?: true }>('POST', `/api/playlists/${playlistId}/entries`, e),
   updateEntry: (id: string, p: EntryPatch) => call<Entry>('PATCH', `/api/entries/${id}`, p),
   deleteEntry: (id: string) => call<void>('DELETE', `/api/entries/${id}`),
   restoreEntry: (id: string) => call<Entry>('POST', `/api/entries/${id}/restore`),
@@ -69,5 +69,5 @@ export const api = {
   csvUrl: (playlistId?: string) => `/api/export.csv${q({ playlist: playlistId })}`, // file download
   backupUrl: () => '/api/backup.json', // file download
   /** Replaces everything, after the server writes an automatic safety backup to data/backups. */
-  restoreBackup: (b: Backup) => call<{ playlists: number; entries: number; safetyBackup: string }>('POST', '/api/restore', b),
+  restoreBackup: (b: Backup) => call<{ playlists: number; entries: number; safetyBackup: string; /** set when pasted videos could not be restored */ notice?: string }>('POST', '/api/restore', b),
 };

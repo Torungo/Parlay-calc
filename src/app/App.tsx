@@ -5,7 +5,7 @@ import type { Entry } from '@shared/types';
 import { RecordView } from '@/crate';
 import { CountrySearch, WorldMap } from '@/map';
 import { PlayerBar } from '@/player';
-import { PlaylistView, SampleTools, SaveSheet, Shelf, usePlaylists } from '@/playlists';
+import { PlaylistView, SampleTools, SaveSheet, Shelf } from '@/playlists';
 import { useApp } from '@/state/app';
 import { toast } from '@/state/toasts';
 import { Button, Toasts } from '@/ui';
@@ -122,9 +122,8 @@ export function App() {
 
 /** Markers, tempo and tags, when the open record comes from a samples crate. */
 function EntryTools({ entry }: { entry: Entry }) {
-  const samples = usePlaylists((s) => s.list.find((p) => p.id === entry.playlistId)?.type === 'samples');
   const keep = (e: Entry) => { const { open } = useApp.getState(); if (open?.entry?.id === e.id) useApp.setState({ open: { ...open, entry: e } }); };
-  return samples ? <SampleTools entry={entry} onChange={keep} /> : null;
+  return <SampleTools entry={entry} onChange={keep} />;
 }
 
 /** One line on the open map, the most important thing only. */

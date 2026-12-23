@@ -167,7 +167,7 @@ export const usePlaylists = create<S>((set, get) => {
     },
 
     addEntry: async (playlistId, e) => {
-      const got = await api_(() => api.addEntry(playlistId, e) as Promise<Entry & { existing?: true }>, () => {}, 'Not saved.');
+      const got = await api_(() => api.addEntry(playlistId, e), () => {}, 'Not saved.');
       if (!got) return null;
       const { existing, ...entry } = got; // the server adds `existing` when it was already there
       if (!existing) put(playlistId, (l) => [...l.filter((x) => x.id !== entry.id), entry]);
