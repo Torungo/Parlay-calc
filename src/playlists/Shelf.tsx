@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { api } from '@shared/api';
+import { api } from '@/engine/api';
 import type { Backup, Entry, EntryQuery, Playlist, PlaylistType } from '@shared/types';
 import { closeShelf } from '@/app/levels';
-import { MiniCrate } from '@/crate';
+import { setShell } from '@/app/shell';
+import { GhostCrate, MiniCrate } from '@/crate';
 import { useApp } from '@/state/app';
 import { toast } from '@/state/toasts';
 import { Button, Icon, IconButton } from '@/ui';
@@ -42,8 +43,9 @@ export function Shelf() {
     } catch { toast('That is not a World Crate backup file.'); }
   };
   const tools: MenuItem[] = [
-    { label: 'Export everything as CSV', icon: 'download', href: api.csvUrl(), disabled: !all.length }, { label: 'Save a backup', icon: 'save', href: api.backupUrl() },
+    { label: 'Export everything as CSV', icon: 'download', run: () => void api.saveCsv(), disabled: !all.length }, { label: 'Save a backup', icon: 'save', run: () => void api.saveBackup() },
     { label: 'Restore from a backup', icon: 'upload', line: true, run: () => picker.current?.click() },
+    { label: 'Discogs token', icon: 'link', line: true, run: () => setShell({ setup: true }) },
   ];
 
   return <div className="pl-page pl-shelf">
@@ -65,7 +67,9 @@ export function Shelf() {
       : status !== 'ready' ? <div className="pl-state" aria-busy="true"><p>Fetching your crates</p></div>
         : filtering ? <Results q={q} list={list} onClear={() => setQ({})} />
           : !list.length ? <First onMake={setMaking} onRestore={() => picker.current?.click()} />
-            : <div className="pl-scroll">{KINDS.map((k) => <Board key={k.type} {...k} list={list} entries={entries} onNew={() => setMaking(k.type)} onEdit={setEditing} />)}</div>}
+            : <div className="pl-scroll">{KINDS.map((k) => <Board key={k.type} {...k} list={list} entries={entries} onNew={() => setMaking(k.type)} onEdit={setEditing} />)}
+              <p className="pl-kept">Your crates are kept in this browser only. <button type="button" className="pl-textbutton" onClick={() => void api.saveBackup()}>Save a backup</button> now and then, or to take them to another device.</p>
+            </div>}
 
     <AnimatePresence>
       {making && <Sheet key="new" size="small" label="New crate" onClose={() => setMaking(null)}><h2 className="pl-sheettitle">New crate</h2>
@@ -79,7 +83,7 @@ export function Shelf() {
 
 /** Nothing saved yet: say what crates are for and make the first one. */
 const First = ({ onMake, onRestore }: { onMake: (t: PlaylistType) => void; onRestore: () => void }) => <div className="pl-first">
-  <div className="pl-firstcrate" aria-hidden><MiniCrate playlist={{ name: 'Your first crate', color: '#ff6a2c', label: '', count: 0, type: 'samples' }} covers={[]} size="lg" /></div>
+  <div className="pl-firstcrate" aria-hidden><MiniCrate playlist={{ name: 'Your first crate', color: '#c2602f', label: '', count: 0, type: 'samples' }} covers={[]} size="lg" /></div>
   <div>
     <h2>Start your first crate</h2>
     <p>Keep what you dig up. A Samples crate holds markers, tempo, key and tags for each record. A Songs crate just plays.</p>
@@ -99,7 +103,7 @@ function Board({ type, title, say, list, entries, onNew, onEdit }: { type: Playl
     <header><h2>{title}</h2><p>{mine.length ? `${plural(mine.length, 'crate')}, ${plural(records, 'record')}` : say}</p></header>
     <ul className="pl-crates">
       {mine.map((p, i) => <Standing key={p.id} p={p} covers={coversOf(entries[p.id])} first={i === 0} last={i === mine.length - 1} dragRef={drag.ref(p.id)} onDrag={(e) => drag.start(p.id, e)} onNudge={(d) => nudge(p, d)} onEdit={() => onEdit(p.id)} />)}
-      {!mine.length && <li><button type="button" className="pl-gap" onClick={onNew}><Icon name="plus" size={26} /><span>New {title.toLowerCase()} crate</span></button></li>}
+      <li><button type="button" className="pl-gap" onClick={onNew}><GhostCrate /><span><Icon name="plus" />New {title.toLowerCase()} crate</span></button></li>
     </ul>
     <div className="sr" role="status">{said}</div>
   </section>;
@@ -110,7 +114,7 @@ function Standing({ p, covers, first, last, dragRef, onDrag, onNudge, onEdit }: 
   const { update, remove, duplicate } = usePlaylists.getState();
   const items: MenuItem[] = [
     { label: 'Rename', icon: 'edit', run: () => setRenaming(true) }, { label: 'Color, label and type', icon: 'crate', run: onEdit }, { label: 'Duplicate', icon: 'copy', run: () => void duplicate(p.id) },
-    { label: 'Export as CSV', icon: 'download', href: api.csvUrl(p.id) },
+    { label: 'Export as CSV', icon: 'download', run: () => void api.saveCsv(p.id) },
     { label: 'Move earlier', icon: 'back', line: true, disabled: first, run: () => onNudge(-1) }, { label: 'Move later', icon: 'next', disabled: last, run: () => onNudge(1) },
     { label: 'Delete', icon: 'trash', line: true, run: () => void remove(p.id) },
   ];
@@ -130,11 +134,11 @@ function Results({ q, list, onClear }: { q: EntryQuery; list: Playlist[]; onClea
   const rev = usePlaylists((s) => s.rev), by = useMemo(() => new Map(list.map((p) => [p.id, p])), [list]);
   const live = usePlaylists((s) => s.entries);
   useEffect(() => {
-    const ctl = new AbortController();
-    const t = setTimeout(() => { api.searchEntries(q, ctl.signal).then((l) => { setFound(l); setError(null); }, (e: Error) => { if (e.name !== 'AbortError') setError(e.message); }); }, 140);
-    return () => { clearTimeout(t); ctl.abort(); };
+    let gone = false;
+    const t = setTimeout(() => { api.searchEntries(q).then((l) => { if (!gone) { setFound(l); setError(null); } }, (e: Error) => { if (!gone) setError(e.message); }); }, 140);
+    return () => { gone = true; clearTimeout(t); };
   }, [q, rev]);
-  // What the server found, in its newest local version.
+  // What was found, in its newest version.
   const rows = useMemo(() => found?.flatMap((e) => live[e.playlistId]?.find((x) => x.id === e.id) ?? []) ?? [], [found, live]);
   const open = useCallback((e: Entry, rect: DOMRect | null) => useApp.getState().openRecord(e.release, rect, e), []);
   const menu = useCallback((e: Entry): MenuItem[] => [
@@ -155,16 +159,16 @@ function Restore({ file, now, onClose }: { file: { name: string; data: Backup };
   const go = async (): Promise<void> => {
     setBusy(true); setError(null);
     try {
-      const r = await api.restoreBackup(data) as Awaited<ReturnType<typeof api.restoreBackup>> & { notice?: string };
-      await usePlaylists.getState().load();
-      toast(`${plural(r.playlists, 'crate')} and ${plural(r.entries, 'record')} restored.${r.notice ? ` ${r.notice}` : ''}`);
+      const r = await api.restoreBackup(data), { load } = usePlaylists.getState();
+      await load();
+      toast(`${plural(r.playlists, 'crate')} and ${plural(r.entries, 'record')} restored`, now.crates ? { label: 'Undo', run: () => { void r.undo().then(load, (e: Error) => toast(e.message)); } } : undefined);
       onClose();
     } catch (e) { setError(`${(e as Error).message} Nothing was changed.`); setBusy(false); }
   };
   return <div className="pl-restore">
     <h2 className="pl-sheettitle">Restore this backup?</h2>
     <p>{file.name}{Number.isNaN(when.getTime()) ? '' : `, saved ${when.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}`}. It has {plural(data.playlists.length, 'crate')} and {plural(data.entries.length, 'record')}.</p>
-    <p>{now.crates ? `It replaces the ${plural(now.crates, 'crate')} and ${plural(now.records, 'record')} you have now. A copy of those is saved in the data/backups folder first.` : 'You have no crates now, so nothing is replaced.'}</p>
+    <p>{now.crates ? `It replaces the ${plural(now.crates, 'crate')} and ${plural(now.records, 'record')} you have now. You can undo that right after.` : 'You have no crates now, so nothing is replaced.'}</p>
     {error && <p className="pl-error" role="alert">{error}</p>}
     <div className="pl-form-end"><Button data-first onClick={onClose}>Keep what I have</Button><Button kind="main" disabled={busy} onClick={() => void go()}>{now.crates ? 'Replace everything' : 'Restore'}</Button></div>
   </div>;

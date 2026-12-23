@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import type { Playlist } from '@shared/types';
 import { flySleeve, SleeveArt } from '@/crate';
+import { sameThing } from '@/engine/crates/store';
 import { useApp, type SaveRequest } from '@/state/app';
 import { toast } from '@/state/toasts';
 import { IconButton } from '@/ui';
@@ -28,21 +29,22 @@ function Saving({ req }: { req: SaveRequest }) {
   const art = useRef<HTMLSpanElement>(null), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const entries = usePlaylists((s) => s.entries);
-  const key = whole ? null : track?.key ?? null;
-  const has = useMemo(() => new Set(Object.entries(entries).filter(([, l]) => l.some((e) => e.release.id === card.id && (e.track?.key ?? null) === key)).map(([id]) => id)), [entries, card.id, key]);
+  const mine = useMemo(() => ({ release: card, track: whole || !track ? null : { key: track.key, position: track.position, title: track.title, duration: track.duration } }), [card, track, whole]);
+  const has = useMemo(() => new Set(Object.entries(entries).filter(([, l]) => l.some((e) => sameThing(e, mine))).map(([id]) => id)), [entries, mine]);
   const close = (): void => { if (useApp.getState().saving === req) useApp.getState().endSave(); };
 
   const pick = async (p: Playlist, to: DOMRect): Promise<void> => {
     const from = req.from ?? art.current?.getBoundingClientRect() ?? null;
     const store = usePlaylists.getState();
-    const got = await store.addEntry(p.id, {
-      release: card,
-      track: whole || !track ? null : { key: track.key, position: track.position, title: track.title, duration: track.duration },
-      video: whole === !track ? req.video : null, // the track's video is not the record's
-    });
+    const what = { ...mine, video: whole === !track ? req.video : null }; // the track's video is not the record's
+    const got = await store.addEntry(p.id, what);
     if (!got) return;
     const { entry } = got;
-    if (got.existing) { toast(`${whole ? 'This record' : 'This track'} is already in ${p.name}`); close(); return; }
+    if (got.existing) {
+      const other = entry.release.id !== card.id; // the same song, saved from another release
+      toast(`${mine.track?.title ?? card.title} is already in ${p.name}${other ? ', from another release' : ''}`, other ? { label: 'Save anyway', run: () => { void store.addEntry(p.id, what, true).then((r) => { if (r) toast(`Saved to ${p.name}`); }); } } : undefined);
+      close(); return;
+    }
     // Playable later without another look: ask Discogs for the video now, quietly.
     if (!entry.video) void store.findVideo(entry).catch(() => {});
     if (from && alive.current) await flySleeve({ cover: card.thumb ?? card.cover, from, to });

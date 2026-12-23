@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { api } from '@shared/api';
+import { api } from '@/engine/api';
 import { youtubeSearch } from '@/lib/format';
 import { usePlayer, type PlayItem } from '@/state/player';
+import { tellPasted } from '@/state/videos';
 import { toast } from '@/state/toasts';
 import { Button, Icon } from '@/ui';
 import { blockedReason } from './youtube';
@@ -30,6 +31,7 @@ export function Problem({ item, code, offline, hasNext, onRetry }: { item: PlayI
     setBusy(true); setError(null);
     try {
       const video = await api.setVideo(item.release.id, item.track?.key ?? '*', url.trim());
+      tellPasted(item.release.id, item.track?.key ?? '*', video);
       const p = usePlayer.getState();
       if (p.item !== item) return; // I moved on while it was saving
       const fixed = { ...item, video };

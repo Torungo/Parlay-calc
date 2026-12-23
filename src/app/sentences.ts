@@ -14,10 +14,12 @@ export function countSentence(crate: Crate, country: string): string {
   }
   if (crate.total === null) return `${records(here)} in this crate`;
   if (crate.total === 0) return 'No records released here match';
-  if (crate.totalExact && crate.total === here) {
-    return here === 1 ? '1 record released here matches, and this is it' : here === 2 ? '2 records released here match, both in this crate' : `${count(here)} records released here match, all in this crate`;
+  const all = `${crate.totalExact ? '' : 'About '}${records(crate.total)} released here ${crate.total === 1 ? 'matches' : 'match'}`, twice = crate.repeats ?? 0;
+  if (crate.repeats !== null && here + twice >= crate.total) { // every match was seen
+    if (!twice) return here === 1 ? '1 record released here matches, and this is it' : here === 2 ? `${all}, both in this crate` : `${all}, all in this crate`;
+    return `${all}. ${count(twice)} ${twice === 1 ? 'repeats' : 'repeat'} a song, so ${count(here)} ${here === 1 ? 'is' : 'are'} in this crate`;
   }
-  return `${crate.totalExact ? '' : 'About '}${records(crate.total)} released here ${crate.total === 1 ? 'matches' : 'match'}, ${count(here)} in this crate`;
+  return `${all}. ${count(here)} ${here === 1 ? 'is' : 'are'} in this crate, no song twice`;
 }
 
 /** Older country names that brought something in: "Including Zaire 1,204 and Belgian Congo 80". */
@@ -34,7 +36,7 @@ const FAILS: Record<Failure['code'], Note> = {
   bad_token: { title: 'Discogs did not accept the token' },
   offline: { title: 'No connection to Discogs', body: 'Check your internet connection, then try again. Your own crates still work.', retry: true },
   rate_limited: { title: 'Discogs asked for a short break', body: 'It allows 60 requests a minute. Wait a little, then try again.', retry: true },
-  server_down: { title: 'World Crate is not running', body: 'The window that opened with npm start has to stay open. Start it again, then try again here.', retry: true },
+  storage: { title: 'This browser does not let the site save anything', body: 'Private windows and blocked site data do that. Open the site in a normal window.', retry: true },
   upstream: { title: 'Discogs did not answer properly', body: 'The problem is on their side. It usually passes within a few minutes.', retry: true },
   not_found: { title: 'Discogs could not find that', body: 'It may have been removed. Dig again for something else.', retry: true },
   bad_request: { title: 'That search did not work', body: 'Change a filter, or try again.', retry: true },
@@ -65,19 +67,19 @@ export function crateNote(crate: Crate, country: string, noName: boolean): Note 
   }
   if (crate.sparse) {
     const known = crate.filters.mode === 'released' && crate.total !== null;
-    const all = known && n >= crate.total!;
-    const title = !known ? `Only ${records(n)} found.` : `Discogs has only ${records(crate.totalExact ? crate.total! : n)} for this search.${all || !crate.totalExact ? ' That is everything there is.' : ''}`;
+    const twice = crate.repeats ?? 0, all = known && n + twice >= crate.total!;
+    const rest = twice ? ` ${count(twice)} ${twice === 1 ? 'repeats' : 'repeat'} a song, so ${count(n)} ${n === 1 ? 'is' : 'are'} here.` : all || !crate.totalExact ? ' That is everything there is.' : '';
+    const title = !known ? `Only ${records(n)} found.` : `Discogs has only ${records(crate.totalExact ? crate.total! : n + twice)} for this search.${rest}`;
     return { title, body: crate.notice ?? undefined, widen: true };
   }
   return crate.notice ? { title: crate.notice } : null;
 }
 
-/** One-click ways out, in case the server sent none. Totals stay unknown because nobody counted. */
+/** One-click ways out, in case the crate came without any. Totals stay unknown because nobody counted. */
 export function fallbackWiden(f: Filters): WidenOption[] {
   const o: WidenOption[] = [];
   if (f.decade !== null) o.push({ id: 'decade', label: 'Any decade', patch: { decade: null }, total: null });
-  if (f.style !== null) o.push({ id: 'style', label: 'Any style', patch: { style: null }, total: null });
-  if (f.genre !== null) o.push({ id: 'genre', label: 'Any genre', patch: { genre: null, style: null }, total: null });
+  if (f.genre !== null) o.push({ id: 'genre', label: 'Any genre', patch: { genre: null }, total: null });
   if (f.rarity !== DEFAULT_FILTERS.rarity) o.push({ id: 'rarity', label: 'Any rarity', patch: { rarity: DEFAULT_FILTERS.rarity }, total: null });
   if (f.mode === 'released') o.push({ id: 'artists', label: 'Artists from here', patch: { mode: 'artists' }, total: null });
   else o.push({ id: 'released', label: 'Released here', patch: { mode: 'released' }, total: null });

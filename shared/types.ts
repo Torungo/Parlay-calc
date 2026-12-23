@@ -1,4 +1,4 @@
-/** THE CONTRACT. Shared by server and client. Only the lead edits this file. */
+/** What the parts of the app hand each other. */
 
 /** ISO 3166-1 alpha-2, plus XK for Kosovo. 197 of them, see shared/countries. */
 export type CountryId = string;
@@ -7,7 +7,6 @@ export type Mode = 'released' | 'artists'; // "Released here" | "Artists from he
 
 export type Filters = {
   genre: string | null; // exact Discogs genre, e.g. "Funk / Soul"
-  style: string | null; // exact Discogs style, e.g. "Cumbia"
   decade: number | null; // 1970 means 1970-1979
   mode: Mode;
   /** 0 = "Well known", 100 = "Almost nobody has this". 50 = no preference. */
@@ -28,11 +27,10 @@ export type ReleaseCard = {
   country: string;
   countryId: CountryId | null;
   genres: string[];
-  styles: string[];
   formats: string[];
   label: string | null;
   catno: string | null;
-  thumb: string | null; // already a local /api/img?u=... URL
+  thumb: string | null; // an address on Discogs' image host
   cover: string | null; // same
   rarity: Rarity;
 };
@@ -88,8 +86,10 @@ export type Crate = {
   searched: { name: string; total: number; historical: boolean }[];
   /** Fewer than 12 records exist for this search. Say so and offer `widen`. */
   sparse: boolean;
+  /** Records left out because their song is in here already. Known only when every match was seen, else null. */
+  repeats: number | null;
   widen: WidenOption[];
-  /** Artists mode fills up over several seconds. Poll GET /api/dig/:digId until false. */
+  /** Artists mode fills up over several seconds. Ask for progress until false. */
   pending: boolean;
   /** Artists mode: how many artists from the country have been looked up so far. */
   artists: { checked: number; known: number } | null;
@@ -108,9 +108,9 @@ export type Counts = {
 };
 
 export type Status = {
-  token: boolean; // is DISCOGS_TOKEN present
+  token: boolean; // did I give this browser a token
   tokenValid: boolean | null; // null = not tried yet
-  discogs: { ok: boolean | null; limit: number; remaining: number | null; queued: number; error: string | null };
+  discogs: { ok: boolean | null; left: number /* requests I may still send this minute */; queued: number; error: string | null };
   musicbrainz: { ok: boolean | null; queued: number; error: string | null };
 };
 
@@ -122,7 +122,7 @@ export type Playlist = {
   label: string; // short text on the divider tab, e.g. "DRUMS"
   position: number; count: number; createdAt: string; updatedAt: string;
 };
-export const PLAYLIST_COLORS = ['#ff6a2c', '#e8c33c', '#7fb069', '#4fa3a5', '#5b8def', '#c86fc9', '#d94f4f', '#d8d2c4'] as const;
+export const PLAYLIST_COLORS = ['#c2602f', '#e8c33c', '#7fb069', '#4fa3a5', '#5b8def', '#c86fc9', '#d94f4f', '#d8d2c4'] as const;
 
 export const SAMPLE_TAGS = ['drums', 'bass', 'vocal', 'keys', 'strings', 'horns', 'texture'] as const;
 export type SampleTag = (typeof SAMPLE_TAGS)[number];
@@ -148,8 +148,6 @@ export type EntryPatch = Partial<Pick<Entry, 'note' | 'markers' | 'bpm' | 'music
 export type EntryQuery = { q?: string; type?: PlaylistType; status?: SampleStatus; tag?: SampleTag; key?: string; bpmMin?: number; bpmMax?: number; playlistId?: string };
 export type Backup = { app: 'world-crate'; version: 1; exportedAt: string; playlists: Playlist[]; entries: Entry[]; videos: { releaseId: number; trackKey: string; video: Video }[] };
 
-export type ApiError = { error: { code: 'no_token' | 'bad_token' | 'offline' | 'rate_limited' | 'upstream' | 'not_found' | 'bad_request'; message: string } };
-
 export const GENRES = ['Blues', 'Brass & Military', "Children's", 'Classical', 'Electronic', 'Folk, World, & Country', 'Funk / Soul', 'Hip Hop', 'Jazz', 'Latin', 'Non-Music', 'Pop', 'Reggae', 'Rock', 'Stage & Screen'] as const;
 export const DECADES = [1900, 1910, 1920, 1930, 1940, 1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020] as const;
-export const DEFAULT_FILTERS: Filters = { genre: null, style: null, decade: null, mode: 'released', rarity: 50 };
+export const DEFAULT_FILTERS: Filters = { genre: null, decade: null, mode: 'released', rarity: 50 };

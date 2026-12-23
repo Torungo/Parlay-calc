@@ -34,8 +34,7 @@ export function CrateMessage({ crate, error, onWiden, onRetry }: CrateMessagePro
       <div className="app-note-words">
         <p className="app-note-title">{note.title}</p>
         {note.body && <p className="app-note-body">{note.body}</p>}
-        {error?.code === 'server_down' && <p className="app-note-body">In the World Crate folder, open <code>start.bat</code> or run <code>npm start</code>.</p>}
-        {token && <p className="app-note-body">{error.code === 'no_token' ? 'It is free, and it stays on this computer.' : 'It may have been replaced or copied without its last letters.'}</p>}
+        {token && <p className="app-note-body">{error.code === 'no_token' ? 'It is free, and it stays in this browser.' : 'It may have been replaced or copied without its last letters.'}</p>}
       </div>
       {p && <div className="app-progress" role="progressbar" aria-label="Artists checked" aria-valuemin={0} aria-valuemax={p.known} aria-valuenow={p.checked}><span style={{ transform: `scaleX(${p.known ? p.checked / p.known : 0})` }} /></div>}
       {(ways.length > 0 || note.retry || token) && (

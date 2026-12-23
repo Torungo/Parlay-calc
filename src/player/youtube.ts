@@ -36,7 +36,7 @@ const REASONS: Record<number, string> = {
   100: 'This video was removed or made private.',
   101: 'The owner only lets this video play on YouTube itself.',
   150: 'The owner only lets this video play on YouTube itself.',
-  153: 'YouTube could not tell which page is asking. Open World Crate through http://localhost and play it again.',
+  153: 'YouTube could not tell which page is asking. A privacy extension may hide it. Allow it for this site and play it again.',
 };
 export const blockedReason = (code: number | null): string => (code !== null && REASONS[code]) || 'YouTube would not play this video here.';
 

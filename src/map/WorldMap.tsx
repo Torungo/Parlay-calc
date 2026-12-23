@@ -11,14 +11,14 @@ import { css, heatColor, legendSteps, readPalette, topOf, type Palette } from '.
 import { rememberCountry } from './recent';
 import { toWorld } from './view';
 import { recordsText } from './words';
-import { loadWorld, territoryAt } from './world';
+import { openAtlas, territoryAt } from './world';
 import './map.css';
 
 type Tip = { id: CountryId; land: string | null; from: 'mouse' | 'keys' };
 const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 export function WorldMap({ selected, counts, onSelect, covered }: WorldMapProps) {
-  const root = useRef<HTMLElement>(null), surface = useRef<HTMLDivElement>(null), a = useRef<HTMLCanvasElement>(null), b = useRef<HTMLCanvasElement>(null), top = useRef<HTMLCanvasElement>(null), tipBox = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLElement>(null), surface = useRef<HTMLDivElement>(null), a = useRef<HTMLCanvasElement>(null), b = useRef<HTMLCanvasElement>(null), under = useRef<HTMLCanvasElement>(null), top = useRef<HTMLCanvasElement>(null), tipBox = useRef<HTMLDivElement>(null);
   const engine = useRef<MapEngine | null>(null), world = useRef<World | null>(null), pointer = useRef<[number, number]>([0, 0]), over = useRef(false);
   const [palette, setPalette] = useState<Palette | null>(null), [failed, setFailed] = useState(false), [attempt, setAttempt] = useState(0), [tip, setTip] = useState<Tip | null>(null);
   const calm = useCalm(), tipNow = useRef<Tip | null>(null);
@@ -33,7 +33,7 @@ export function WorldMap({ selected, counts, onSelect, covered }: WorldMapProps)
     const [px, py] = pointer.current, id = e.pick(px, py, 'mouse'), [x, y] = toWorld(e.view, e.size, px, py);
     const land = id ? w.byId.get(id)!.shapes.find((s) => x >= s.box[0] && x <= s.box[2] && y >= s.box[1] && y <= s.box[3] && inside(s.rings, x, y)) ?? null : null;
     surface.current!.style.cursor = id ? 'pointer' : '';
-    hover(id, 'mouse', territoryAt(land, x, y));
+    hover(id, 'mouse', territoryAt(w, land, x, y));
   };
   const placeTip = () => {
     const el = tipBox.current, e = engine.current, t = tipNow.current;
@@ -47,17 +47,17 @@ export function WorldMap({ selected, counts, onSelect, covered }: WorldMapProps)
   useEffect(() => {
     let gone = false, watch: ResizeObserver | null = null, e: MapEngine | null = null;
     setFailed(false);
-    loadWorld().then((w) => {
-      const el = surface.current;
+    const p = readPalette(document.documentElement);
+    openAtlas(p).then((atlas) => {
+      const el = surface.current, now = latest.current, w = atlas.world;
       if (gone || !el) return;
-      const p = readPalette(document.documentElement), now = latest.current;
-      e = new MapEngine(w, a.current!, b.current!, top.current!, p);
+      e = new MapEngine(atlas, [a.current!, b.current!, under.current!], top.current!, p);
+      e.onReady = () => setPalette(p);
       e.calm = now.calm; e.selected = now.selected; e.covered = now.covered; e.onMove = () => { look(); placeTip(); };
       world.current = w; engine.current = e;
       const size = () => e!.resize(el.clientWidth, el.clientHeight, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top-h')) || 64);
       watch = new ResizeObserver(size); watch.observe(el); size();
       e.setCounts(now.counts?.counts ?? null);
-      setPalette(p);
     }).catch(() => { if (!gone) setFailed(true); });
     return () => { gone = true; watch?.disconnect(); e?.destroy(); engine.current = null; };
   }, [attempt]);
@@ -133,10 +133,10 @@ export function WorldMap({ selected, counts, onSelect, covered }: WorldMapProps)
   }, []);
 
   return (
-    <section ref={root} className="map-root" aria-label="World map" data-covered={covered || undefined}>
+    <section ref={root} className="map-root" aria-label="World map" data-covered={covered || undefined} data-ready={palette ? '' : undefined}>
       <div ref={surface} className="map-surface" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => { over.current = false; if (!fingers.current.size) hover(null, 'mouse'); }}>
-        <canvas ref={a} className="map-land" aria-hidden /><canvas ref={b} className="map-land" aria-hidden style={{ visibility: 'hidden' }} />
-        <div className="map-dim" /><canvas ref={top} className="map-marks" aria-hidden />
+        <canvas ref={under} className="map-land map-under" aria-hidden /><canvas ref={a} className="map-land" aria-hidden /><canvas ref={b} className="map-land" aria-hidden style={{ visibility: 'hidden' }} />
+        <div className="map-sheen" /><div className="map-dim" /><canvas ref={top} className="map-marks" aria-hidden />
       </div>
       {tip && !covered && <div ref={tipBox} className="map-tip" aria-hidden><b>{byId[tip.id].name}</b>{tip.land && tip.land !== byId[tip.id].name && <span>Counted with {tip.land}</span>}<span>{recordsText(counts, tip.id)}</span></div>}
       <CountryButtons selected={selected} counts={counts} covered={covered} onSelect={(id) => latest.current.onSelect(id)} onFocus={(id) => { over.current = false; hover(id, 'keys'); if (id) engine.current?.reveal(id); }} engine={engine} world={world} />
@@ -153,16 +153,17 @@ export function WorldMap({ selected, counts, onSelect, covered }: WorldMapProps)
   );
 }
 
+/** The same scale the map uses, laid out flat: tenfold more records is always the same distance to the right. */
 function Legend({ counts, palette }: { counts: Counts | null; palette: Palette }) {
   const values = useMemo(() => Object.values(counts?.counts ?? {}), [counts]), max = topOf(values), waiting = counts ? COUNTRIES.length - values.filter((n) => n != null).length : COUNTRIES.length;
+  const bar = useMemo(() => Array.from({ length: 13 }, (_, i) => css(heatColor(palette, Math.expm1((i / 12) * Math.log1p(max)), max))).join(), [palette, max]);
   return (
     <div className="map-legend">
-      <ul aria-label="Map colors">
-        {waiting > 0 && <li><i className="map-hollow" />Not counted yet</li>}
-        {legendSteps(max).map((n) => <li key={n}><i style={{ background: css(heatColor(palette, n, max)) }} />{n === 0 ? 'No records' : count(n)}</li>)}
-      </ul>
-      {counts && waiting > 0 && <p>{COUNTRIES.length - waiting} of {COUNTRIES.length} countries counted</p>}
-      {counts?.baselineDate && !waiting && <p>Discogs totals, {DATE.format(new Date(counts.baselineDate))}</p>}
+      <p>Records released in each country</p>
+      <div className="map-ramp" style={{ background: `linear-gradient(90deg, ${bar})` }} />
+      <ul aria-label="Map colors">{legendSteps(max).map((n) => <li key={n} data-end={n * 12 > max || undefined} style={{ left: `${(Math.log1p(n) / Math.log1p(max)) * 100}%` }}>{n === 0 ? 'None' : count(n)}</li>)}</ul>
+      {waiting > 0 && <p className="map-legend-note"><i />{counts ? `Not counted yet, ${COUNTRIES.length - waiting} of ${COUNTRIES.length} done` : 'Not counted yet'}</p>}
+      {counts?.baselineDate && !waiting && <p className="map-legend-note">Discogs totals, {DATE.format(new Date(counts.baselineDate))}</p>}
     </div>
   );
 }

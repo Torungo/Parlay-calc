@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { api } from '@shared/api';
+import { api, housekeeping } from '@/engine/api';
 import type { Entry } from '@shared/types';
 import { RecordView } from '@/crate';
 import { CountrySearch, WorldMap } from '@/map';
@@ -19,30 +19,19 @@ import { setShell, useShell } from './shell';
 import { DigButtons, TopStrip } from './TopStrip';
 import { useCounts } from './useCounts';
 import { useKeys } from './useKeys';
+import { useWait } from './useWait';
+import { WaitLine } from './WaitLine';
 import './app.css';
 
 const SEEN = 'world-crate.opened-a-country';
 const hasSeen = () => { try { return localStorage.getItem(SEEN) !== null; } catch { return false; } };
 
-/** Is the local server there, and does it have a token? Keeps asking only while the server is silent. */
-function useStatus(): { down: boolean; retry: () => void } {
-  const [down, setDown] = useState(false);
-  const [round, setRound] = useState(0);
+/** Without a token there is nothing to dig in yet, so start with the steps. */
+function useStart(): void {
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined, stop = false;
-    const ask = async () => {
-      try {
-        const status = await api.status();
-        if (stop) return;
-        setDown(false);
-        useApp.setState({ status });
-        if (!status.token || status.tokenValid === false) setShell({ setup: true });
-      } catch { if (!stop) { setDown(true); timer = setTimeout(ask, 5000); } }
-    };
-    void ask();
-    return () => { stop = true; clearTimeout(timer); };
-  }, [round]);
-  return { down, retry: () => setRound((n) => n + 1) };
+    housekeeping();
+    void api.status().then((status) => { useApp.setState({ status }); if (!status.token) setShell({ setup: true }); });
+  }, []);
 }
 
 /** Dig and Take me anywhere can fail while no crate is open to say so. */
@@ -76,9 +65,9 @@ export function App() {
   const palette = useApp((s) => s.palette);
   const { goTo, setPalette, closeRecord } = useApp.getState();
   const { help, setup } = useShell();
-  const status = useStatus();
+  useStart();
   const covered = view !== 'map' || open !== null;
-  useCounts(!covered && !status.down);
+  useCounts(!covered);
   useLooseErrors();
   useHistory();
   useKeys();
@@ -98,7 +87,7 @@ export function App() {
       <TopStrip />
       {!covered && (
         <div className="app-foot">
-          <MapNote down={status.down} onRetry={status.retry} fresh={fresh} />
+          <MapNote fresh={fresh} />
           <DigButtons className="app-thumb" />
         </div>
       )}
@@ -127,12 +116,12 @@ function EntryTools({ entry }: { entry: Entry }) {
 }
 
 /** One line on the open map, the most important thing only. */
-function MapNote({ down, onRetry, fresh }: { down: boolean; onRetry: () => void; fresh: boolean }) {
+function MapNote({ fresh }: { fresh: boolean }) {
   const token = useApp((s) => s.status?.token);
   const refused = useApp((s) => s.status?.token === true && s.status.tokenValid === false);
   const setup = useShell((s) => s.setup);
-  const say = down ? <><span>World Crate is not running. Start it with <code>npm start</code>.</span><Button onClick={onRetry}>Try again</Button></>
-    : token === false || refused ? <><span>{refused ? 'Discogs did not accept your token.' : 'Discogs is not connected yet.'}</span><Button onClick={() => setShell({ setup: true })}>Show the steps</Button></>
+  const busy = useApp((s) => s.busy !== null), held = useWait(busy) !== null;
+  const say = held ? <WaitLine active /> : token === false || refused ? <><span>{refused ? 'Discogs did not accept your token.' : 'Discogs is not connected yet.'}</span><Button onClick={() => setShell({ setup: true })}>Show the steps</Button></>
       : fresh ? <><span className="app-mouse">Click a country to open its crate, or press Ctrl K and type its name.</span><span className="app-touch">Tap a country to open its crate, or search for it at the top.</span></> : null;
   if (!say || setup) return null;
   return <motion.p className="app-hint" role="status" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>{say}</motion.p>;

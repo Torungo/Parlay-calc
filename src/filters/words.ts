@@ -15,8 +15,8 @@ export const MODE_HELP = 'Released here means where the record came out, not whe
 
 /** How many filters differ from "everything". */
 export const activeCount = (f: Filters): number =>
-  Number(f.genre !== null) + Number(f.style !== null) + Number(f.decade !== null) + Number(f.mode !== 'released') + Number(f.rarity !== RARITY_MID);
+  Number(f.genre !== null) + Number(f.decade !== null) + Number(f.mode !== 'released') + Number(f.rarity !== RARITY_MID);
 
-/** "Latin, Cumbia, 1970s" for places that need the filters in one line. Empty when nothing is chosen. */
+/** "Latin, 1970s" for places that need the filters in one line. Empty when nothing is chosen. */
 export const filterWords = (f: Filters): string =>
-  [f.genre, f.style, f.decade === null ? null : decadeName(f.decade), f.mode === 'artists' ? 'Artists from here' : null, f.rarity === RARITY_MID ? null : rarityWords(f.rarity)].filter(Boolean).join(', ');
+  [f.genre, f.decade === null ? null : decadeName(f.decade), f.mode === 'artists' ? 'Artists from here' : null, f.rarity === RARITY_MID ? null : rarityWords(f.rarity)].filter(Boolean).join(', ');

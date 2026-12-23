@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { AnimatePresence, motion } from 'motion/react';
 import type { CountryId, Counts } from '@shared/types';
 import { BASELINE, byId, COUNTRIES, matchCountries } from '@shared/countries';
+import { giveBack } from '@/app/useDialog';
 import { spring, useCalm } from '@/lib/motion';
 import type { CountrySearchProps } from '@/props';
 import { Icon, IconButton } from '@/ui';
@@ -36,15 +37,16 @@ function Panel({ calm, counts, onClose, onSelect }: Omit<CountrySearchProps, 'op
   const panel = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null);
   const shown = useMemo(() => groups(query, counts, recent), [query, counts, recent]), rows = shown.flatMap((g) => g.rows), at = Math.min(index, rows.length - 1);
 
-  // Focus moves in on open and back to where it was on close.
+  // Focus moves in on open and back to where it was on close, unless I went to a country: then its crate takes it.
+  const gone = useRef(false);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     input.current?.focus();
-    return () => { if (before?.isConnected && before !== document.body) before.focus({ preventScroll: true }); };
+    return () => { if (!gone.current) giveBack(before, panel.current); };
   }, []);
   useEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [at, query]);
 
-  const choose = (row: Row | undefined) => { if (row) { rememberCountry(row.id); onSelect(row.id); onClose(); } };
+  const choose = (row: Row | undefined) => { if (row) { gone.current = true; input.current?.blur(); rememberCountry(row.id); onSelect(row.id); onClose(); } };
   const key = (e: KeyboardEvent) => {
     e.stopPropagation(); // the app's own shortcuts stay quiet while this is open
     const step = (n: number) => { e.preventDefault(); if (rows.length) setIndex((at + n + rows.length) % rows.length); };

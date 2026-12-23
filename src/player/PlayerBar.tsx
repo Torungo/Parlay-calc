@@ -103,7 +103,7 @@ export function PlayerBar() {
       {shown && (
         <div className="play-bar">
           <button type="button" className="play-what" ref={cover} onClick={openRecord} title="Open the record">
-            <span className="play-cover">{(shown.release.thumb ?? shown.release.cover) && <img src={(shown.release.thumb ?? shown.release.cover)!} alt="" width={52} height={52} />}</span>
+            <span className="play-art"><span className="play-disc"><i /></span><span className="play-cover">{(shown.release.thumb ?? shown.release.cover) && <img src={(shown.release.thumb ?? shown.release.cover)!} alt="" width={52} height={52} />}</span></span>
             <span className="play-words">
               <span className="play-title">{shown.track?.title ?? shown.release.title}</span>
               <span className="play-artist">{shown.release.artist}</span>

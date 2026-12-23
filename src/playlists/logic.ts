@@ -1,7 +1,7 @@
 import type { Entry, EntryQuery, Marker } from '@shared/types';
 import { clock, parseClock } from '@/lib/format';
-// One set of matching rules for the server search and the filters inside an open crate. That file is pure.
-export { fold, matches } from '../../server/playlists/search';
+// One set of matching rules for the search across all crates and the filters inside an open crate. That file is pure.
+export { fold, matches } from '@/engine/crates/search';
 
 /** 102 -> "1:42", 102.4 -> "1:42.4" */
 export const showTime = (s: number): string => { const t = Math.round(s * 10); return clock(Math.floor(t / 10)) + (t % 10 ? `.${t % 10}` : ''); };

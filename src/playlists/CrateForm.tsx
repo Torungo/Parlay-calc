@@ -5,7 +5,7 @@ import { Button } from '@/ui';
 import { Segments } from './parts';
 
 type Fields = Pick<Playlist, 'name' | 'type' | 'color' | 'label'>;
-const COLOR_NAMES: Record<string, string> = { '#ff6a2c': 'Orange', '#e8c33c': 'Yellow', '#7fb069': 'Green', '#4fa3a5': 'Teal', '#5b8def': 'Blue', '#c86fc9': 'Pink', '#d94f4f': 'Red', '#d8d2c4': 'Cream' };
+const COLOR_NAMES: Record<string, string> = { '#c2602f': 'Rust', '#e8c33c': 'Yellow', '#7fb069': 'Green', '#4fa3a5': 'Teal', '#5b8def': 'Blue', '#c86fc9': 'Pink', '#d94f4f': 'Red', '#d8d2c4': 'Cream' };
 const BLURB: Record<PlaylistType, string> = {
   samples: 'For chopping. Each record gets markers, tempo, key, tags and a status.',
   songs: 'For listening. Play the crate from front to back.',

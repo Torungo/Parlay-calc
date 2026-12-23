@@ -17,6 +17,8 @@
   --card-ink: #1d1a14;
   --sticker: #ff6a2c; /* THE accent: a fluorescent price sticker. Primary action, current item, map heat, rarity sticker. */
   --sticker-ink: #1a0b03;
+  /* The map, from no records to the most of any country. One hue, always lighter as it gets hotter. */
+  --heat-0: #201f1d; --heat-1: #33201a; --heat-2: #5c2816; --heat-3: #a83f17; --heat-4: #ff6a2c; --heat-5: #ffa878;
   --danger: #ff8f7d;
 
   --display: 'Dela Gothic One', 'Yu Gothic UI', 'Segoe UI', system-ui, sans-serif; /* country names, divider tabs, crate names. Large only, never all-caps by CSS */

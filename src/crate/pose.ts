@@ -6,8 +6,8 @@
  * Every sleeve is projected on its own with the same camera instead of living in a preserve-3d scene:
  * paint order is then simply the crate order, and an opacity on a sleeve cannot flatten anything.
  */
-export const CAMERA = { pitch: 29, distance: 3.7, rise: 1.18 };
-export const CRATE = { width: 1.2, height: 0.36, front: 0.5, back: -1.62 };
+export const CAMERA = { pitch: 25, distance: 3.7, rise: 1.18 };
+export const CRATE = { width: 1.2, height: 0.38, front: 0.52, back: -1.27 };
 const RAD = Math.PI / 180;
 
 export type Pose = { x: number; y: number; z: number; lean: number; roll: number; shade: number; opacity: number };
@@ -16,13 +16,13 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
 const behind = (d: number) => {
-  const u = 1 - Math.exp(-d / 6.5); // sleeves pack closer toward the back, so the crate has an end
-  return { y: 0, z: -0.2 - 1.28 * u, lean: 9 - 2 * u, shade: 0.12 + 0.72 * (1 - Math.exp(-d / 5)) };
+  const u = 1 - Math.exp(-d / 5.5); // sleeves pack closer toward the back, so the crate has an end
+  return { y: 0, z: -0.2 - 0.95 * u, lean: 9 - 2 * u, shade: 0.08 + 0.7 * (1 - Math.exp(-d / 6)) };
 };
-const held = { y: 0.13, z: 0.1, lean: CAMERA.pitch * 0.94, shade: 0 };
+const held = { y: 0.15, z: 0.08, lean: CAMERA.pitch * 0.94, shade: 0 };
 const flipped = (k: number) => {
   const v = 1 - Math.exp(-(k - 1) / 2.4);
-  return { y: 0.07 - 0.15 * v, z: 0.13 + 0.05 * v, lean: -(39 - 4 * v), shade: 0.3 + 0.44 * v };
+  return { y: -0.05 * v, z: 0.33 + 0.05 * v, lean: -(34 + 3 * v), shade: 0.34 + 0.4 * v }; // the pile rests on the front board, its top edges just over the rim
 };
 
 /** jitter is -1..1 and differs per sleeve: nobody files records perfectly straight. It fades out in the hand. */
@@ -43,7 +43,8 @@ export function pose(d: number, jitter = 0): Pose {
 }
 
 const n = (v: number) => v.toFixed(2);
-const camera = (size: number) => `perspective(${n(CAMERA.distance * size)}px) translate3d(0,${n(CAMERA.rise * size)}px,0) rotateX(${-CAMERA.pitch}deg)`;
+/** --cx and --cy turn the whole crate a little with the mouse. Every part reads them, so everything stays in one space. */
+const camera = (size: number) => `perspective(${n(CAMERA.distance * size)}px) translate3d(0,${n(CAMERA.rise * size)}px,0) rotateX(calc(${-CAMERA.pitch}deg + var(--cx, 0deg))) rotateY(var(--cy, 0deg))`;
 
 /** For an element of size x size, positioned at the scene origin with transform-origin 0 0. */
 export const sleeveTransform = (p: Pose, size: number): string =>

@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { animate, motion, useMotionValue } from 'motion/react';
-import { api, ApiFailure } from '@shared/api';
+import { animate, motion, useMotionValue, useSpring, useTransform } from 'motion/react';
+import { WaitLine } from '@/app/WaitLine';
+import { api, ApiFailure } from '@/engine/api';
 import type { ReleaseCard, ReleaseDetail, Track, Video } from '@shared/types';
 import type { RecordViewProps } from '@/props';
-import { clock, count, youtubeSearch } from '@/lib/format';
+import { clock, releasedIn, youtubeSearch } from '@/lib/format';
 import { isCalm, spring } from '@/lib/motion';
 import { useApp } from '@/state/app';
 import { usePlayer, type PlayItem } from '@/state/player';
-import { Button, Icon, IconButton, RaritySticker } from '@/ui';
+import { onPasted } from '@/state/videos';
+import { Button, Icon, IconButton, PriceSticker, RarityLine } from '@/ui';
 import { Disc } from './Disc';
+import { Lamp } from './Lamp';
 import { SleeveArt } from './SleeveArt';
 import './record.css';
 
@@ -54,9 +57,11 @@ export function RecordView({ card, from, entry, onClose, children }: RecordViewP
   const mainItem = saved ?? queue[0];
   const playMain = () => { if (mine && state !== 'blocked') toggle(); else if (mainItem) play(mainItem, { queue: queue.length ? queue : [mainItem] }); };
 
+  const pasted = useCallback((key: string, video: Video) => setLoad((l) => (l.detail ? { ...l, detail: { ...l.detail, trackVideos: { ...l.detail.trackVideos, [key]: { video, source: 'pasted' } } } } : l)), []);
+  useEffect(() => onPasted((id, key, video) => { if (id === card.id) pasted(key, video); }), [card.id, pasted]);
   const attach = async (key: string, url: string) => {
     const video = await api.setVideo(card.id, key, url);
-    setLoad((l) => (l.detail ? { ...l, detail: { ...l.detail, trackVideos: { ...l.detail.trackVideos, [key]: { video, source: 'pasted' } } } } : l));
+    pasted(key, video);
     const p = usePlayer.getState();
     if (p.state === 'blocked' && p.item?.release.id === card.id && (p.item.track?.key ?? WHOLE) === key) p.play({ ...p.item, video }, { queue: p.queue.map((q) => ((q.track?.key ?? WHOLE) === key && q.release.id === card.id ? { ...q, video } : q)) });
   };
@@ -117,7 +122,7 @@ export function RecordView({ card, from, entry, onClose, children }: RecordViewP
   const wholeVideo = videos[WHOLE], anyTrackVideo = songs.some((t) => videos[t.key]);
   return createPortal(
     <div className="rec-root">
-      <motion.div className="rec-back" style={{ opacity: fade }} onClick={close} />
+      <motion.div className="rec-back" style={{ opacity: fade }} onClick={close}><Lamp src={card.thumb ?? card.cover} className="rec-lamp" /></motion.div>
       <div ref={root} className="rec" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onKeyDown}>
         <Stage card={card} detail={detail} sleeveRef={sleeve} motionStyle={{ x, y, scale, rotateX: tilt, rotateY: turn }} out={out} fade={fade} playing={playing} at={image} setAt={setImage} />
         <motion.div className="rec-body" style={{ opacity: fade }}>
@@ -126,16 +131,18 @@ export function RecordView({ card, from, entry, onClose, children }: RecordViewP
               <h2 id={titleId} dir="auto" data-long={card.title.length > 48}>{card.title}</h2>
               <p className="rec-artist" dir="auto">{card.artist}</p>
             </div>
-            <div className="rec-rarity"><RaritySticker rarity={card.rarity} /><p>{card.rarity.label}{card.rarity.want !== null && <span>{count(card.rarity.want)} want it</span>}</p></div>
+            <p className="rec-line">{[card.year ?? 'Year unknown', releasedIn(card.country), labels[0] && [labels[0].name, labels[0].catno].filter(Boolean).join(' ')].filter(Boolean).map((x, i) => <span key={i} dir="auto">{x}</span>)}</p>
+            <RarityLine rarity={card.rarity} />
           </header>
           <div className="rec-actions">
-            <Button kind="main" onClick={playMain} disabled={!mainItem}><Icon name={playing ? 'pause' : 'play'} />{playing ? 'Pause' : saved ? 'Play saved track' : queue.length > 1 ? 'Play all' : queue[0] && !queue[0].track ? 'Play full record' : 'Play'}</Button>
+            <Button kind="main" onClick={playMain} disabled={!mainItem}><Icon name={playing ? 'pause' : 'play'} />{playing ? 'Pause' : saved ? (entry?.track ? 'Play saved track' : 'Play') : queue.length > 1 ? 'Play all' : queue[0] && !queue[0].track ? 'Play full record' : 'Play'}</Button>
             <Button icon="save" onClick={saveRecord}>Save record</Button>
           </div>
+          {detail?.notice && <p className="rec-notice" role="status">{detail.notice}</p>}
           {children && <div className="rec-slot">{children}</div>}
 
           <section className="rec-tracks" aria-label="Tracks">
-            {!detail && !error && <TrackGhosts />}
+            {!detail && !error && <><WaitLine active className="rec-quiet rec-wait" /><TrackGhosts /></>}
             {error && !detail && <div className="rec-error" role="alert"><p>{error}</p><Button onClick={() => setAttempt((n) => n + 1)}>Try again</Button></div>}
             {detail && <>
               {wholeVideo && <Row title="Full record" note={anyTrackVideo ? 'One video with the whole record' : 'There is no video per track, but this one has the whole record'} position="" playable current={playingKey === WHOLE && item?.video.youtubeId === wholeVideo.youtubeId} playing={playing} onPlay={() => playVideo(wholeVideo)} onSave={() => saveRecord()} duration={wholeVideo.seconds ? clock(wholeVideo.seconds) : null}
@@ -153,12 +160,10 @@ export function RecordView({ card, from, entry, onClose, children }: RecordViewP
           </section>
 
           <dl className="rec-facts">
-            <div><dt>Year</dt><dd>{card.year ?? 'Unknown'}</dd></div>
-            <div><dt>Country</dt><dd>{card.country ? `Released in ${card.country}` : 'Unknown'}<small>Where this pressing came out. The artist may be from somewhere else.</small></dd></div>
+            <div><dt>Country</dt><dd>{releasedIn(card.country)}<small>Where this pressing came out. The artist may be from somewhere else.</small></dd></div>
             {labels.length > 0 && <div><dt>{labels.length > 1 ? 'Labels' : 'Label'}</dt><dd>{labels.map((l, i) => <span key={i} dir="auto">{l.name}{l.catno && <em>{l.catno}</em>}</span>)}</dd></div>}
             {card.formats.length > 0 && <div><dt>Format</dt><dd>{card.formats.join(', ')}{detail?.vinyl ? `, ${detail.vinyl.toLowerCase()} vinyl` : ''}</dd></div>}
             {card.genres.length > 0 && <div><dt>Genre</dt><dd>{card.genres.join(', ')}</dd></div>}
-            {card.styles.length > 0 && <div><dt>Style</dt><dd>{card.styles.join(', ')}</dd></div>}
           </dl>
           {detail && detail.credits.length > 0 && <Fold title={`Credits (${detail.credits.length})`}><ul className="rec-credits">{detail.credits.map((c, i) => <li key={i}><span>{c.role}</span><b dir="auto">{c.name}</b></li>)}</ul></Fold>}
           {detail?.notes && <Fold title="Notes"><p className="rec-notes" dir="auto">{detail.notes}</p></Fold>}
@@ -170,21 +175,46 @@ export function RecordView({ card, from, entry, onClose, children }: RecordViewP
 }
 
 type MV = ReturnType<typeof useMotionValue<number>>;
+const HAND = { stiffness: 170, damping: 19, mass: 0.6 }; // a sleeve held between two hands
 function Stage({ card, detail, sleeveRef, motionStyle, out, fade, playing, at, setAt }: { at: number; setAt: (i: number) => void; card: ReleaseCard; detail: ReleaseDetail | null; sleeveRef: React.RefObject<HTMLDivElement | null>; motionStyle: Record<'x' | 'y' | 'scale' | 'rotateX' | 'rotateY', MV>; out: MV; fade: MV; playing: boolean }) {
-  const images = detail?.images ?? [], n = images.length, im = images[at];
+  const images = detail?.images ?? [], n = images.length;
   // The disc follows the sleeve, then slides out of it.
   const slide = useMotionValue('0%');
   useEffect(() => { const f = (v: number) => slide.set(`${v * 64}%`); f(out.get()); return out.on('change', f); }, [out, slide]);
+
+  // Turning the sleeve over: edge on, swap the picture, and round to the front again. A second click picks it up from where it is.
+  const [side, setSide] = useState(at), turn = useMotionValue(0), im = images[side];
+  useEffect(() => {
+    if (at === side) return;
+    if (isCalm()) { setSide(at); return; }
+    const c = animate(turn, 90, { duration: 0.16 * (1 - Math.abs(turn.get()) / 90) + 0.03, ease: 'easeIn', onComplete: () => { setSide(at); turn.jump(-90); animate(turn, 0, spring.lift); } });
+    return () => c.stop();
+  }, [at, side, turn]);
+  useEffect(() => { const next = images[(at + 1) % Math.max(1, n)]; if (n > 1 && next) { const i = new Image(); i.decoding = 'async'; i.src = next.url; } }, [at, n]); // eslint-disable-line
+
+  // It leans toward the mouse, and the light runs over it.
+  const lean = useSpring(0, HAND), tip = useSpring(0, HAND), shine = useTransform(lean, [-11, 11], ['-38%', '38%']);
+  const hold = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse' || isCalm()) return;
+    const r = e.currentTarget.getBoundingClientRect(), edge = (v: number) => Math.max(-1, Math.min(1, v));
+    lean.set(edge(((e.clientX - r.left) / r.width) * 2 - 1) * 11); tip.set(edge(((e.clientY - r.top) / r.height) * 2 - 1) * -9);
+  };
   const label = detail?.labels[0] ?? { name: card.label, catno: card.catno };
   return <div className="rec-stage">
-    <div className="rec-slotbox">
+    <div className="rec-slotbox" onPointerMove={hold} onPointerLeave={() => { lean.set(0); tip.set(0); }}>
       <motion.div className="rec-carry" style={motionStyle}>
-        <motion.div className="rec-disc-slide" style={{ x: slide }}><Disc playing={playing} vinyl={detail?.vinyl ?? null} label={label.name} catno={label.catno} title={card.title} /></motion.div>
-        <div ref={sleeveRef} className="rec-sleeve">
-          <SleeveArt card={card} size="full" priority />
-          {at > 0 && im && <img key={im.url} className="rec-image" src={im.url} alt={`Image ${at + 1} of ${n}`} />}
-          <span className="rec-paper" />
-        </div>
+        <motion.div className="rec-tilt" style={{ rotateX: tip, rotateY: lean }}>
+          <motion.div className="rec-disc-slide" style={{ x: slide }}><Disc playing={playing} vinyl={detail?.vinyl ?? null} label={label.name} catno={label.catno} title={card.title} /></motion.div>
+          <motion.div className="rec-turn" style={{ rotateY: turn }}>
+            <div ref={sleeveRef} className="rec-sleeve" data-more={n > 1 || undefined} title={n > 1 ? 'Turn it over' : undefined} onClick={n > 1 ? () => setAt((at + 1) % n) : undefined}>
+              <SleeveArt card={card} size="full" priority />
+              {side > 0 && im && <img key={im.url} className="rec-image" src={im.url} alt={`Image ${side + 1} of ${n}`} />}
+              <span className="rec-paper" />
+              <span className="rec-shine"><motion.i style={{ x: shine }} /></span>
+              {side === 0 && <PriceSticker rarity={card.rarity} className="rec-price" />}
+            </div>
+          </motion.div>
+        </motion.div>
       </motion.div>
     </div>
     <motion.div className="rec-images" style={{ opacity: fade }}>{n > 1 && <>
@@ -199,7 +229,7 @@ function Row({ title, note, credits = [], position, duration, playable, current,
   const [open, setOpen] = useState(false);
   const swap = video && video.has && !video.pasted && !video.blocked;
   return <div ref={row} className="rec-row" data-current={current} aria-current={current || undefined}>
-    {playable ? <button type="button" className="rec-play" aria-label={`${on ? 'Pause' : 'Play'} ${title}`} onClick={onPlay}><span className="rec-pos">{position}</span><Icon name={on ? 'pause' : 'play'} /></button> : <span className="rec-play"><span className="rec-pos">{position}</span></span>}
+    {playable ? <button type="button" className="rec-play" aria-label={`${on ? 'Pause' : 'Play'} ${title}`} onClick={onPlay}><span className="rec-pos">{position}</span><Icon name={on ? 'pause' : 'play'} />{on && <span className="rec-bars" aria-hidden><i /><i /><i /></span>}</button> : <span className="rec-play"><span className="rec-pos">{position}</span></span>}
     <div className="rec-what">
       <p className="rec-name" dir="auto">{title}{saved && <em>Saved here</em>}</p>
       {note && <p className="rec-note" dir="auto">{note}</p>}

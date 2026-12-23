@@ -29,15 +29,15 @@ export function home(s: Size, world: World): View {
   return clamp({ x: k > wide(s) * 1.05 ? x0 + (x1 - x0) * 0.44 : (x0 + x1) / 2, y, k }, s, world);
 }
 
-/** Where to look when a country is picked. Covered: it fits between the top strip and a quarter of the way down. */
+/** Where to look when a country is picked. Covered: it fits between the top strip and the crate, which starts 22% of the way down. */
 export function frame(id: CountryId, s: Size, world: World, covered: boolean): View {
   const p = world.byId.get(id)!, [x0, y0, x1, y1] = p.box;
   const w = Math.max(0.01, x1 - x0), h = Math.max(0.01, y1 - y0), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   if (!covered) {
-    const k = Math.max(home(s, world).k, Math.min((s.w * 0.42) / w, (s.h * 0.42) / h, Math.max(wide(s), 0.8) * 7));
+    const k = Math.max(home(s, world).k, Math.min((s.w * 0.42) / w, (s.h * 0.42) / h, Math.max(wide(s), 0.8) * 3.6));
     return clamp({ x: cx, y: cy, k }, s, world);
   }
-  const top = s.top + 10, bottom = Math.max(top + 72, s.h * 0.25 - 4);
+  const top = s.top + 10, bottom = Math.max(top + 64, s.h * 0.22 - 12);
   // Tiny states keep some of their surroundings in view.
   const k = Math.min((s.w * 0.7) / w, (bottom - top) / h, Math.max(wide(s), 0.8) * (p.dot ? 9 : 30));
   return { x: cx, y: cy + (s.h / 2 - (top + bottom) / 2) / k, k };

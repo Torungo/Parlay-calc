@@ -1,6 +1,6 @@
 import { memo, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { motion } from 'motion/react';
-import { api } from '@shared/api';
+import { api } from '@/engine/api';
 import { SAMPLE_TAGS, type Entry, type EntryPatch, type Marker } from '@shared/types';
 import type { SampleToolsProps } from '@/props';
 import { youtubeSearch } from '@/lib/format';

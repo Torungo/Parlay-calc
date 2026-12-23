@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { api } from '@shared/api';
+import { api } from '@/engine/api';
 import type { Entry, EntryQuery, ReleaseCard } from '@shared/types';
 import { VinylCrate } from '@/crate';
 import type { CrateItem } from '@/props';
+import { releasedIn } from '@/lib/format';
 import { useApp } from '@/state/app';
 import { usePlayer } from '@/state/player';
 import { Button, Icon, IconButton } from '@/ui';
@@ -59,7 +60,7 @@ function Open({ id }: { id: string }) {
     { label: 'Rename', icon: 'edit', run: () => setRenaming(true) }, { label: 'Color, label and type', icon: 'crate', run: () => setEditing(true) },
     { label: look === 'crate' ? 'Show as a list' : 'Show as a crate', icon: 'filter', run: () => setLook(look === 'crate' ? 'list' : 'crate') },
     { label: 'Duplicate', icon: 'copy', run: () => void duplicate(id).then((d) => { if (d) useApp.getState().toPlaylist(d.id); }) },
-    { label: 'Export as CSV', icon: 'download', href: api.csvUrl(id) },
+    { label: 'Export as CSV', icon: 'download', run: () => void api.saveCsv(id) },
     { label: 'Delete crate', icon: 'trash', line: true, run: () => { useApp.getState().toShelf(); void remove(id); } },
   ];
 
@@ -72,7 +73,7 @@ function Open({ id }: { id: string }) {
         <p>{all.length ? `${plural(all.length, samples ? 'sample' : 'song')}${filtering ? `, ${shown.length} shown` : ''}` : samples ? 'Samples' : 'Songs'}</p>
       </div>
       {all.length > 0 && <SearchField label="Find in this crate" placeholder="Find in this crate" value={q.q ?? ''} onChange={(v) => change({ q: v || undefined })} />}
-      {all.length > 0 && <Button kind="main" icon="play" className="pl-playall" title="Play from the first to the last" disabled={!shown.length} onClick={() => playAll(shown)}>Play all</Button>}
+      {all.length > 0 && <Button icon="play" className="pl-playall" title="Play from the first to the last" disabled={!shown.length} onClick={() => playAll(shown)}>Play all</Button>}
       {all.length > 0 && <Segments label="Show as" value={look} onPick={setLook} options={[{ value: 'crate', text: 'Crate' }, { value: 'list', text: 'List' }]} />}
       <Menu label="More for this crate" items={crateMenu} />
     </header>
@@ -120,7 +121,7 @@ function Caption({ entry: e, among, samples, menu }: { entry: Entry; among: Entr
       <h3 dir="auto" title={entryTitle(e)}>{entryTitle(e)}</h3>
       <p className="crate-artist" dir="auto" title={r.artist}>{r.artist}</p>
       {e.track && <p className="crate-fact" dir="auto" title={r.title}>From {r.title}</p>}
-      <p className="crate-origin">{r.year ?? 'Year unknown'}<span>{r.country ? `Released in ${r.country}` : 'Release country unknown'}</span></p>
+      <p className="crate-origin">{r.year ?? 'Year unknown'}<span>{releasedIn(r.country)}</span></p>
     </div>
     {samples && <SampleFacts entry={e} />}
     {samples && e.markers.length > 0 && <ul className="pl-capmarks" aria-label="Markers">{e.markers.slice(0, 4).map((m) => <li key={m.id}><button type="button" className="pl-chip" aria-label={`Play from ${showTime(m.seconds)}${m.note ? `, ${m.note}` : ''}`} onClick={() => void playEntry(e, { at: m.seconds })}><b>{showTime(m.seconds)}</b>{m.note && <span>{m.note}</span>}</button></li>)}{e.markers.length > 4 && <li className="pl-aside">{e.markers.length - 4} more</li>}</ul>}

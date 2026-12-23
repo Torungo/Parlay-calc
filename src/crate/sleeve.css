@@ -6,17 +6,18 @@
 
 /* Plain die-cut sleeve: what a record without a printed cover comes in. Four paper stocks, three settings of type. */
 .crate-plain { --stock: var(--card); --print: var(--card-ink); background: var(--stock); color: var(--print); container-type: size; }
-.crate-plain[data-stock='1'] { --stock: color-mix(in oklab, var(--card) 62%, var(--ink-0)); }
-.crate-plain[data-stock='2'] { --stock: color-mix(in oklab, var(--paper-2) 78%, var(--ink-0)); }
+.crate-plain[data-stock='1'] { --stock: color-mix(in oklab, var(--card) 76%, var(--ink-0)); }
+.crate-plain[data-stock='2'] { --stock: color-mix(in oklab, var(--paper-2) 90%, var(--ink-0)); }
 .crate-plain[data-stock='3'] { --stock: color-mix(in oklab, var(--card) 20%, var(--ink-1)); --print: var(--card); }
 .crate-plain-hole { position: absolute; left: 50%; top: 50%; width: 36cqw; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: var(--ink-0); box-shadow: 0 0 0 0.5cqw color-mix(in oklab, var(--stock) 72%, var(--ink-0)); }
 .crate-plain-hole i { position: absolute; inset: 12%; border-radius: 50%; background: radial-gradient(circle, var(--ink-0) 0 6%, color-mix(in oklab, var(--print) 26%, var(--stock)) 6.8% 100%); }
 .crate-plain-text { position: absolute; left: 7cqw; right: 7cqw; display: grid; gap: 1.2cqw; line-height: 1.12; }
 .crate-plain-text b { font-size: 7.2cqw; font-weight: 680; font-stretch: 84%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; padding-bottom: 0.06em; }
 .crate-plain-text span { font-size: 5cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 0.08em; }
-.crate-plain-note { position: absolute; left: 7cqw; right: 7cqw; bottom: 6cqw; font-size: 3.6cqw; opacity: 0.72; }
-.crate-plain[data-type='0'] .crate-plain-text { top: 7cqw; }
-.crate-plain[data-type='1'] .crate-plain-text { top: 7cqw; text-align: center; }
+.crate-plain-note { position: absolute; left: 7cqw; right: 7cqw; bottom: 6cqw; font-size: 3.6cqw; }
+/* The price sticker sits in the top right corner, so words up there keep clear of it. */
+.crate-plain[data-type='0'] .crate-plain-text { top: 7cqw; right: 25cqw; }
+.crate-plain[data-type='1'] .crate-plain-text { top: 7cqw; left: 24cqw; right: 24cqw; text-align: center; }
 .crate-plain[data-type='1'] .crate-plain-note { text-align: center; }
 .crate-plain[data-type='2'] .crate-plain-text { bottom: 6cqw; }
 .crate-plain[data-type='2'] .crate-plain-note { bottom: auto; top: 6.5cqw; }

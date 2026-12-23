@@ -20,12 +20,6 @@
 .flt-option[aria-selected='true'] { color: var(--sticker); font-weight: 650; }
 .flt-help { padding: var(--s-2) var(--s-3); color: var(--paper-2); font-size: var(--t-xs); }
 
-.flt-style { display: grid; gap: var(--s-2); }
-.flt-list { max-height: min(400px, calc(100dvh - var(--top-h) - var(--dock) - var(--dock-video-h) - 90px)); overflow: auto; overscroll-behavior: contain; position: relative; }
-.flt-list .flt-option { min-height: 34px; content-visibility: auto; contain-intrinsic-size: auto 34px; }
-.flt-group { position: sticky; top: 0; padding: var(--s-2) var(--s-3); background: var(--ink-1); color: var(--paper-2); font-size: var(--t-xs); font-weight: 650; z-index: 1; }
-.flt-none { padding: var(--s-4) var(--s-3); color: var(--paper-2); }
-
 .flt-rarity { padding: var(--s-2) 0 0; }
 .flt-rarity-now { padding: 0 var(--s-3); font-weight: 650; }
 .flt-rarity .range { margin: var(--s-1) var(--s-2); }

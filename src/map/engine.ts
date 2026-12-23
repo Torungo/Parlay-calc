@@ -2,14 +2,15 @@ import type { CountryId } from '@shared/types';
 import type { Place, Shape, World } from './geometry';
 import { css, heatColor, mix, topOf, type Palette, type Rgb } from './heat';
 import { hitTest, type Pointer } from './hit';
+import { trace, type Painted, type Tally } from './painter';
 import { clamp, flight, frame, home, maxK, minK, toScreen, toWorld, type Size, type View } from './view';
+import type { Atlas } from './world';
 
-type Tally = Record<CountryId, number | null> | null;
-type Colors = Map<CountryId, Rgb>;
-/** One bitmap of the land. It is drawn larger than the window, then only moved by CSS transform until it no longer fits. */
-type Sheet = { el: HTMLCanvasElement; ctx: CanvasRenderingContext2D; at: View | null; colors: Colors; blanks: Set<CountryId> };
+/** A picture of the land on the page. It reaches past the window, so it can be moved by CSS transform until the next picture is ready. */
+type Sheet = { el: HTMLCanvasElement; ctx: ImageBitmapRenderingContext; at: View | null; w: number; h: number; counts: Tally };
 
-const MARGIN = 0.22; // extra land drawn around the window, as a share of its size
+const MARGIN = 0.2; // extra land around what can be seen, as a share of it
+const STRIP = 0.24; // how much of the window the map still shows above an open crate
 const FADE = 900;
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2), easeOut = (t: number) => 1 - (1 - t) ** 3;
 
@@ -24,124 +25,136 @@ export class MapEngine {
   calm = false;
   /** Called on every frame in which the view moved. */
   onMove: () => void = () => {};
-  /** Milliseconds each full land drawing took, newest last. Read by the performance check. */
+  /** The first picture is up. */
+  onReady: () => void = () => {};
+  /** Milliseconds each picture took in the worker, newest last. Read by the performance check. */
   readonly cost: number[] = [];
 
+  private world: World;
   private dpr = 1;
   private paths = new Map<Shape, Path2D>();
   /** Outlines with fewer points, used for the selection while the map flies. */
   private rough = new Map<Shape, Path2D>();
-  private borders = new Path2D();
   private front: Sheet; private back: Sheet;
-  private raf = 0; private painted = 0; private moved = 0;
+  /** The whole world, always there underneath: what shows at the edges when I move faster than pictures arrive. */
+  private base: Sheet;
+  private raf = 0; private moved = 0;
   private anim: ((now: number) => boolean) | null = null;
   private flying = false;
   private wheel: { k: number; px: number; py: number; last: number } | null = null;
-  private counts: Tally = null; private waiting = false; private first = true;
-  private fade: { from: number; old: Sheet } | null = null;
+  private counts: Tally = null; private first = true;
+  private colors = new Map<CountryId, Rgb>();
+  private fade: { from: number; ms: number; old: Sheet; colors: Map<CountryId, Rgb> } | null = null;
+  private painting = false; private baseFor: Tally | undefined = undefined;
+  private destroyed = false;
 
-  constructor(private world: World, front: HTMLCanvasElement, back: HTMLCanvasElement, private top: HTMLCanvasElement, private palette: Palette) {
-    const sheet = (el: HTMLCanvasElement): Sheet => ({ el, ctx: el.getContext('2d', { alpha: false })!, at: null, colors: new Map(), blanks: new Set() });
-    this.front = sheet(front); this.back = sheet(back);
-    for (const s of world.shapes) this.paths.set(s, trace(s.rings, new Path2D(), true));
-    for (const b of world.borders) trace([b], this.borders, false);
-    this.tint(this.front);
+  constructor(private atlas: Atlas, [front, back, base]: HTMLCanvasElement[], private top: HTMLCanvasElement, private palette: Palette) {
+    this.world = atlas.world;
+    const sheet = (el: HTMLCanvasElement): Sheet => ({ el, ctx: el.getContext('bitmaprenderer')!, at: null, w: 0, h: 0, counts: null });
+    this.front = sheet(front); this.back = sheet(back); this.base = sheet(base);
+    this.colors = this.tint(null);
   }
 
   destroy() { cancelAnimationFrame(this.raf); this.raf = 0; this.anim = null; this.destroyed = true; }
-  private destroyed = false;
 
   resize(w: number, h: number, top: number) {
     const before = this.size, was = this.view, fresh = before.w <= 1;
     this.size = { w, h, top }; this.dpr = Math.min(2, window.devicePixelRatio || 1);
-    for (const s of [this.front, this.back]) {
-      s.el.width = Math.round(w * (1 + 2 * MARGIN) * this.dpr); s.el.height = Math.round(h * (1 + 2 * MARGIN) * this.dpr);
-      s.el.style.width = `${w * (1 + 2 * MARGIN)}px`; s.el.style.height = `${h * (1 + 2 * MARGIN)}px`; s.el.style.left = `${-w * MARGIN}px`; s.el.style.top = `${-h * MARGIN}px`;
-      s.at = null;
-    }
     this.top.width = Math.round(w * this.dpr); this.top.height = Math.round(h * this.dpr);
     this.view = fresh ? home(this.size, this.world) : clamp({ ...was, k: (was.k * w) / before.w }, this.size, this.world);
     if (this.selected && (this.covered || fresh)) { this.anim = null; this.flying = false; this.view = frame(this.selected, this.size, this.world, this.covered); }
-    this.paint(this.front); this.wake();
+    this.baseFor = undefined;
+    this.wake();
   }
 
   // ---------- Color ----------
-  setCounts(counts: Tally) {
-    if (counts === this.counts) return;
-    this.counts = counts; this.waiting = true;
-    this.wake();
+  setCounts(counts: Tally) { if (counts !== this.counts) { this.counts = counts; this.wake(); } }
+  colorOf(id: CountryId): Rgb { return this.colors.get(id) ?? this.palette.blank; }
+  private tint(counts: Tally): Map<CountryId, Rgb> {
+    const max = topOf(counts ? Object.values(counts) : []);
+    return new Map(this.world.places.map((p) => [p.id, heatColor(this.palette, counts?.[p.id] ?? null, max)]));
   }
-  colorOf(id: CountryId): Rgb { return this.front.colors.get(id) ?? this.palette.blank; }
-  private tint(s: Sheet): boolean {
-    const max = topOf(this.counts ? Object.values(this.counts) : []);
-    let changed = false;
-    for (const p of this.world.places) {
-      const n = this.counts?.[p.id] ?? null, c = heatColor(this.palette, n, max), was = this.front.colors.get(p.id);
-      if (!was || Math.abs(was[0] - c[0]) + Math.abs(was[1] - c[1]) + Math.abs(was[2] - c[2]) > 1 || this.front.blanks.has(p.id) !== (n == null)) changed = true;
-      s.colors.set(p.id, c);
-      if (n == null) s.blanks.add(p.id); else s.blanks.delete(p.id);
-    }
-    return changed;
-  }
-  /** New counts are painted on the spare sheet, which then fades in over the old one. */
-  private recolor(now: number) {
-    if (!this.waiting || this.fade || this.covered || this.anim || this.wheel) return;
-    this.waiting = false;
-    const next = this.back;
-    if (!this.tint(next)) return;
-    next.at = null;
-    const old = this.front;
-    this.front = next; this.back = old;
-    next.el.style.transition = 'none'; next.el.style.opacity = '0'; next.el.style.visibility = 'visible'; next.el.style.zIndex = '1'; old.el.style.zIndex = '0';
-    this.paint(next); this.place(next);
-    void next.el.offsetWidth;
-    const ms = this.first ? 1400 : FADE; this.first = false;
-    next.el.style.transition = `opacity ${ms}ms linear`; next.el.style.opacity = '1';
-    this.fade = { from: now, old };
-    setTimeout(() => {
-      if (this.destroyed) return;
-      this.fade = null; old.el.style.visibility = 'hidden'; this.wake();
-    }, ms + 40);
+  private recolors(counts: Tally): boolean {
+    const now = this.front.counts, next = this.tint(counts);
+    return this.world.places.some(({ id }) => { const a = this.colorOf(id), b = next.get(id)!; return (now?.[id] == null) !== (counts?.[id] == null) || Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) > 1; });
   }
 
-  // ---------- Drawing ----------
-  private paint(s: Sheet) {
-    const began = performance.now(), { ctx } = s, { w, h } = this.size, v = this.view, f = this.dpr * v.k, p = this.palette;
-    const ox = (w / 2 + w * MARGIN) * this.dpr - v.x * f, oy = (h / 2 + h * MARGIN) * this.dpr - v.y * f;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = css(p.sea); ctx.fillRect(0, 0, s.el.width, s.el.height);
-    ctx.setTransform(f, 0, 0, f, ox, oy);
-    const halfW = (w * (0.5 + MARGIN)) / v.k, halfH = (h * (0.5 + MARGIN)) / v.k;
-    const seen = this.world.shapes.filter((g) => g.name !== 'Antarctica' && g.box[2] > v.x - halfW && g.box[0] < v.x + halfW && g.box[3] > v.y - halfH && g.box[1] < v.y + halfH);
-    ctx.lineJoin = 'round';
-    for (const g of seen) {
-      ctx.fillStyle = css(g.country ? s.colors.get(g.country)! : mix(p.sea, p.zero, 0.45));
-      ctx.fill(this.paths.get(g)!, 'evenodd');
+  // ---------- Pictures of the land ----------
+  /** What a new picture should show: everything visible, and a margin around it. */
+  private wanted() {
+    const { w, h } = this.size, v = this.view, seen = this.covered ? h * STRIP : h;
+    return { view: { x: v.x, y: v.y + (seen - h) / 2 / v.k, k: v.k }, w: Math.ceil(w * (1 + 2 * MARGIN)), h: Math.ceil(seen * (1 + 2 * MARGIN)) };
+  }
+  /** How much of the margin is left on the tightest side: 1 untouched, 0 used up, below that the edge shows. */
+  private spare(s: Sheet): number {
+    if (!s.at) return -1;
+    const { w, h } = this.size, v = this.view, seen = this.covered ? h * STRIP : h, z = v.k / s.at.k, x = (s.at.x - v.x) * v.k, y = (s.at.y - v.y) * v.k + (h - seen) / 2;
+    return Math.min(((s.w * z - w) / 2 - Math.abs(x)) / (w * MARGIN), ((s.h * z - seen) / 2 - Math.abs(y)) / (seen * MARGIN));
+  }
+  /** One picture at a time. Whatever changed while it was drawn goes into the next. */
+  private repaint(now: number, busy: boolean): void {
+    if (this.painting || this.size.w <= 1) return;
+    const { front, counts } = this, want = this.wanted(), at = front.at;
+    const recolor = counts !== front.counts && !this.fade && !this.covered && !this.anim && !this.wheel && at !== null;
+    if (recolor && !this.recolors(counts)) { front.counts = counts; return this.repaint(now, busy); }
+    const same = at !== null && at.x === want.view.x && at.y === want.view.y && at.k === want.view.k && front.w === want.w && front.h === want.h, z = at ? want.view.k / at.k : 1;
+    const settled = !busy && now - this.moved > 90;
+    if (!at || recolor || (!same && (settled || this.spare(front) < 0.45 || z > 1.6 || z < 0.72))) {
+      const use = recolor || !at ? counts : front.counts;
+      this.ask(want, this.dpr, use, (p) => this.present(p, want, use));
+    } else if (settled && !this.fade && this.baseFor !== front.counts) {
+      const { w, h } = this.size, view = home(this.size, this.world), use = front.counts;
+      this.ask({ view, w, h }, 1, use, (p) => { this.fill(this.base, p, { view, w, h }, use); this.baseFor = use; });
     }
-    // Dark lines cut the counted land apart; countries still waiting for a number are hollow, with a thin outline.
-    ctx.strokeStyle = css(p.sea); ctx.lineWidth = Math.min(1.1, 0.55 + v.k * 0.05) / v.k; ctx.stroke(this.borders);
-    ctx.strokeStyle = css(mix(p.line, p.paper, 0.1)); ctx.lineWidth = 0.7 / v.k;
-    for (const g of seen) if (g.country && s.blanks.has(g.country)) ctx.stroke(this.paths.get(g)!);
-    s.at = { ...v };
-    this.painted = performance.now(); this.cost.push(this.painted - began); if (this.cost.length > 200) this.cost.shift();
+  }
+  private ask(area: { view: View; w: number; h: number }, dpr: number, counts: Tally, done: (p: Painted) => void) {
+    this.painting = true;
+    void this.atlas.draw({ ...area, dpr, counts }).then((p) => {
+      this.painting = false;
+      if (this.destroyed) { p.bitmap.close(); return; }
+      this.cost.push(p.ms); if (this.cost.length > 200) this.cost.shift();
+      done(p); this.wake();
+    });
+  }
+  private fill(s: Sheet, { bitmap }: Painted, { view, w, h }: { view: View; w: number; h: number }, counts: Tally) {
+    if (s.el.width !== bitmap.width || s.el.height !== bitmap.height) { s.el.width = bitmap.width; s.el.height = bitmap.height; }
+    if (s.w !== w || s.h !== h) { s.el.style.width = `${w}px`; s.el.style.height = `${h}px`; s.el.style.margin = `${-h / 2}px 0 0 ${-w / 2}px`; }
+    s.ctx.transferFromImageBitmap(bitmap);
+    s.at = view; s.w = w; s.h = h; s.counts = counts;
+    this.place(s);
+  }
+  private present(p: Painted, area: { view: View; w: number; h: number }, counts: Tally) {
+    const old = this.front, started = old.at !== null;
+    if (!started || counts === old.counts) {
+      this.colors = this.tint(counts); this.fill(old, p, area, counts);
+      if (!started) this.onReady();
+      return;
+    }
+    // New counts: a new picture fades in over the old one.
+    const next = this.back, ms = this.first ? 1400 : FADE;
+    this.front = next; this.back = old; this.first = false;
+    next.el.style.transition = 'none'; next.el.style.opacity = '0'; next.el.style.visibility = 'visible'; next.el.style.zIndex = '1'; old.el.style.zIndex = '0';
+    this.fill(next, p, area, counts);
+    void next.el.offsetWidth;
+    next.el.style.transition = `opacity ${ms}ms linear`; next.el.style.opacity = '1';
+    this.fade = { from: performance.now(), ms, old, colors: this.colors };
+    this.colors = this.tint(counts);
+    setTimeout(() => {
+      if (this.destroyed) return;
+      this.fade = null; old.el.style.visibility = 'hidden'; old.ctx.transferFromImageBitmap(null); old.at = null; this.wake();
+    }, ms + 40);
   }
   private place(s: Sheet) {
     if (!s.at) return;
-    const { x, y, k } = this.view, z = k / s.at.k;
-    s.el.style.transform = `translate3d(${(s.at.x - x) * k}px, ${(s.at.y - y) * k}px, 0) scale(${z})`;
-  }
-  private fits(s: Sheet): boolean {
-    if (!s.at) return false;
-    const { w, h } = this.size, { x, y, k } = this.view, z = k / s.at.k;
-    const roomX = w * (0.5 + MARGIN) * z - Math.abs(s.at.x - x) * k, roomY = h * (0.5 + MARGIN) * z - Math.abs(s.at.y - y) * k;
-    return roomX >= w / 2 && roomY >= h / 2 && z < 2.4;
+    const { x, y, k } = this.view;
+    s.el.style.transform = `translate3d(${(s.at.x - x) * k}px, ${(s.at.y - y) * k}px, 0) scale(${k / s.at.k})`;
   }
 
   /** Dots, hover and selection: small, so drawn fresh every frame at full sharpness. */
   private overlay() {
     const ctx = this.top.getContext('2d')!, { w, h } = this.size, v = this.view, p = this.palette;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-    const old = this.fade?.old, t = this.fade ? Math.min(1, (performance.now() - this.fade.from) / FADE) : 1;
+    const old = this.fade?.colors, t = this.fade ? Math.min(1, (performance.now() - this.fade.from) / this.fade.ms) : 1;
     const small = v.k < 1.2 ? 2.6 : 3.4;
     const dot = (q: Place, r: number, fill: Rgb, ring: string, width: number) => {
       const [x, y] = toScreen(v, this.size, q.at);
@@ -155,7 +168,7 @@ export class MapEngine {
       const fadeOut = q.shapes.length ? Math.min(1, Math.max(0, (26 - q.span * v.k) / 12)) : 1;
       if (!fadeOut) continue;
       ctx.globalAlpha = fadeOut * (this.covered ? 0.4 : 1);
-      const now = this.colorOf(q.id), c = old ? mix(old.colors.get(q.id) ?? now, now, t) : now;
+      const now = this.colorOf(q.id), c = old ? mix(old.get(q.id) ?? now, now, t) : now;
       dot(q, small, c, css(mix(c, p.paper, 0.42)), 1);
     }
     ctx.globalAlpha = 1;
@@ -164,8 +177,8 @@ export class MapEngine {
       ctx.save();
       ctx.translate(w / 2 - v.x * v.k, h / 2 - v.y * v.k); ctx.scale(v.k, v.k); ctx.lineJoin = 'round';
       for (const g of q.shapes) {
-        const path = this.anim || this.wheel ? this.coarse(g) : this.paths.get(g)!;
-        if (fill) { ctx.fillStyle = css(this.colorOf(id)); ctx.fill(path, 'evenodd'); }
+        const path = this.anim || this.wheel ? this.coarse(g) : this.fine(g);
+        ctx.fillStyle = fill ? css(this.covered ? mix(this.colorOf(id), p.hot, 0.5) : this.colorOf(id)) : css(p.paper, 0.1); ctx.fill(path, 'evenodd');
         ctx.strokeStyle = color; ctx.lineWidth = width / v.k; ctx.stroke(path);
       }
       ctx.restore();
@@ -179,6 +192,11 @@ export class MapEngine {
     if (this.selected) outline(this.selected, css(p.paper), this.covered ? 1.6 : 1.8, this.covered);
   }
 
+  private fine(g: Shape): Path2D {
+    let path = this.paths.get(g);
+    if (!path) this.paths.set(g, (path = trace(g.rings, new Path2D(), true)));
+    return path;
+  }
   private coarse(g: Shape): Path2D {
     let path = this.rough.get(g);
     if (!path) this.rough.set(g, (path = trace(g.rings.map(thin).filter((r) => r.length > 6), new Path2D(), true)));
@@ -196,16 +214,12 @@ export class MapEngine {
       g.last = now; this.zoomAround(Math.abs(g.k / k - 1) < 0.002 ? g.k : k, g.px, g.py); this.moved = now;
       if (this.view.k === g.k || Math.abs(g.k / this.view.k - 1) < 0.002) this.wheel = null; else busy = true;
     }
-    this.recolor(now);
-    const live = this.fade ? [this.front, this.fade.old] : [this.front];
-    const settled = now - this.moved > 110 && !busy;
-    for (const s of live) {
-      if (!this.fits(s) || (settled && s.at && (s.at.k !== this.view.k || s.at.x !== this.view.x || s.at.y !== this.view.y))) this.paint(s);
-      this.place(s);
-    }
+    this.repaint(now, busy);
+    this.place(this.base); this.place(this.front); if (this.fade) this.place(this.fade.old);
     this.overlay(); this.onMove();
-    const stale = this.front.at!.k !== this.view.k || this.front.at!.x !== this.view.x || this.front.at!.y !== this.view.y;
-    if (busy || stale || this.fade || (this.waiting && !this.covered)) this.wake();
+    const at = this.front.at, { view: v, w, h } = this.wanted(), stale = !at || at.k !== v.k || at.x !== v.x || at.y !== v.y || this.front.w !== w || this.front.h !== h;
+    // While a picture is being drawn there is nothing to do until it arrives, unless something moves.
+    if (busy || this.fade || (!this.painting && (stale || this.baseFor !== this.front.counts || (this.counts !== this.front.counts && !this.covered)))) this.wake();
   };
 
   // ---------- Moving ----------
@@ -253,9 +267,9 @@ export class MapEngine {
     this.wake();
   }
   show(id: CountryId | null, covered: boolean) {
-    const uncovered = this.covered && !covered;
+    const to = id ?? (this.covered && !covered ? this.selected : null), moves = covered || this.covered; // leaving a crate: step back and look around where I was
     this.selected = id; this.covered = covered;
-    if (id && (covered || uncovered)) this.flyTo(frame(id, this.size, this.world, covered)); else this.wake();
+    if (to && moves) this.flyTo(frame(to, this.size, this.world, covered)); else this.wake();
   }
   /** Moves just enough that a country picked with the keyboard is comfortably in view. */
   reveal(id: CountryId) {
@@ -272,12 +286,4 @@ function thin(r: Float32Array): Float32Array {
   const out = [r[0], r[1]];
   for (let i = 2; i < r.length; i += 2) if (Math.abs(r[i] - out[out.length - 2]) + Math.abs(r[i + 1] - out[out.length - 1]) > 0.35) out.push(r[i], r[i + 1]);
   return Float32Array.from(out);
-}
-function trace(rings: Float32Array[], path: Path2D, close: boolean): Path2D {
-  for (const r of rings) {
-    path.moveTo(r[0], r[1]);
-    for (let i = 2; i < r.length; i += 2) path.lineTo(r[i], r[i + 1]);
-    if (close) path.closePath();
-  }
-  return path;
 }

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { api, ApiFailure } from '@shared/api';
+import { api, ApiFailure } from '@/engine/api';
+import { toast } from './toasts';
 import { DEFAULT_FILTERS, type CountryId, type Counts, type Crate, type Entry, type Filters, type ReleaseCard, type Status, type Track, type Video, type WidenOption } from '@shared/types';
 
 /** What the big area shows. The map is always mounted underneath. */
@@ -28,10 +29,11 @@ type S = {
   toMap: () => void; toShelf: () => void; toPlaylist: (id: string) => void;
   setPalette: (v: boolean) => void;
   requestSave: (r: SaveRequest) => void; endSave: () => void;
-  recheck: () => Promise<void>;
+  /** Try a Discogs token. Throws when it is not accepted. */
+  connect: (token: string) => Promise<void>;
 };
 
-const fail = (e: unknown): Failure => (e instanceof ApiFailure ? { code: e.code, message: e.message } : { code: 'server_down', message: (e as Error).message });
+const fail = (e: unknown): Failure => (e instanceof ApiFailure ? { code: e.code, message: e.message } : { code: 'upstream', message: (e as Error).message });
 const newSeed = () => Math.floor(Math.random() * 2 ** 31);
 let ctl: AbortController | null = null;
 const fresh = () => { ctl?.abort(); ctl = new AbortController(); return ctl.signal; };
@@ -49,7 +51,8 @@ export const useApp = create<S>((set, get) => {
       while (c.pending) {
         await new Promise((r) => setTimeout(r, 1500));
         if (signal.aborted) return;
-        c = await api.digProgress(c.digId, signal);
+        c = await api.digProgress(c.digId);
+        if (signal.aborted) return;
         set({ crate: c }); // new sleeves are added at the back; keep the index
       }
     } catch (e) { if (!aborted(e)) set({ crateLoading: false, crateError: fail(e) }); }
@@ -63,7 +66,7 @@ export const useApp = create<S>((set, get) => {
     digOne: async () => {
       if (get().busy) return;
       set({ busy: 'dig', crateError: null });
-      try { const { country, view, filters } = get(); const r = await api.random(view === 'map' ? null : country, filters); set({ open: { card: r.card, from: null, entry: null } }); }
+      try { const { country, view, filters } = get(); const r = await api.random(view === 'map' ? null : country, filters); set({ open: { card: r.card, from: null, entry: null } }); if (r.notice) toast(r.notice); }
       catch (e) { set({ crateError: fail(e) }); } finally { set({ busy: null }); }
     },
     anywhere: async () => {
@@ -81,6 +84,6 @@ export const useApp = create<S>((set, get) => {
     toPlaylist: (playlistId) => set({ view: 'playlist', playlistId, open: null }),
     setPalette: (palette) => set({ palette }),
     requestSave: (saving) => set({ saving }), endSave: () => set({ saving: null }),
-    recheck: async () => { try { set({ status: await api.recheck(), crateError: null }); if (get().view === 'crate') void load(); } catch (e) { set({ crateError: fail(e) }); } },
+    connect: async (token) => { set({ status: await api.connect(token), crateError: null }); if (get().view === 'crate') void load(); },
   };
 });

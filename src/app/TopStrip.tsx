@@ -11,7 +11,7 @@ export function DigButtons({ className = '' }: { className?: string }) {
   return (
     <div className={`app-digs ${className}`}>
       <Button icon="globe" kind="quiet" className="app-any" title="A random country, genre and decade" disabled={!!busy} aria-busy={busy === 'anywhere'} onClick={() => void anywhere()}><span className="app-word">Take me anywhere</span></Button>
-      <Button icon="dig" kind="main" className="app-dig" title="One random record within your filters (D)" disabled={!!busy} aria-busy={busy === 'dig'} onClick={() => void digOne()}><span className="app-word">Dig</span></Button>
+      <Button kind="main" className="app-dig" title="One random record within your filters (D)" disabled={!!busy} aria-busy={busy === 'dig'} onClick={() => void digOne()}><span>Dig</span></Button>
     </div>
   );
 }

@@ -3,18 +3,17 @@ import { Range } from '@/app/Range';
 import { useState } from 'react';
 import { decadeName } from '@/lib/format';
 import { useApp } from '@/state/app';
-import { keepStyle } from './genre-styles';
 import { Options } from './Options';
 import { MODE_HELP, modeWords, RARITY_MID, rarityWords } from './words';
 
 export const setFilters = (p: Partial<Filters>): void => useApp.getState().setFilters(p);
 const change = <K extends keyof Filters>(k: K, v: Filters[K]) => { if (useApp.getState().filters[k] !== v) setFilters({ [k]: v }); };
-export const CLEAR: Partial<Filters> = { genre: null, style: null, decade: null, mode: 'released', rarity: RARITY_MID };
+export const CLEAR: Partial<Filters> = { genre: null, decade: null, mode: 'released', rarity: RARITY_MID };
 
 type Done = { onDone?: () => void };
 export function GenreOptions({ onDone }: Done) {
-  const { genre, style } = useApp((s) => s.filters);
-  return <Options label="Genre" columns={2} value={genre} options={[{ value: null, text: 'Any genre' }, ...GENRES.map((g) => ({ value: g as string, text: g as string }))]} onPick={(g) => { if (g !== genre) setFilters({ genre: g, style: keepStyle(g, style) }); onDone?.(); }} />;
+  const genre = useApp((s) => s.filters.genre);
+  return <Options label="Genre" columns={2} value={genre} options={[{ value: null, text: 'Any genre' }, ...GENRES.map((g) => ({ value: g as string, text: g as string }))]} onPick={(g) => { change('genre', g); onDone?.(); }} />;
 }
 const newestFirst = [...DECADES].reverse();
 export function DecadeOptions({ onDone, columns = 3 }: Done & { columns?: number }) {

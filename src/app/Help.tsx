@@ -16,6 +16,7 @@ export function Help() {
       <motion.div className="app-help" ref={ref} aria-label="Keyboard shortcuts" {...dialog} initial={{ y: calm ? 0 : 16 }} animate={{ y: 0 }} transition={spring.snap}>
         <header><h2>Keyboard</h2><IconButton name="close" label="Close" onClick={close} data-first /></header>
         <dl>{SHORTCUTS.map((r) => <div key={r.does}><dt>{r.show.map((k) => <kbd key={k}>{k}</kbd>)}</dt><dd>{r.does}</dd></div>)}</dl>
+        <button type="button" className="app-help-token" onClick={() => setShell({ help: false, setup: true })}>Change or remove the Discogs token</button>
       </motion.div>
     </motion.div>
   );

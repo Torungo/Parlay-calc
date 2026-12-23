@@ -25,8 +25,10 @@ export type VinylCrateProps = {
   loading?: boolean; label: string;
   /** Rendered beside the current sleeve on wide screens, below on phones. Defaults to artist, title, year, original country, rarity sticker. */
   caption?: (item: Extract<CrateItem, { kind: 'record' }>) => React.ReactNode;
+  /** What stands beside an empty crate, where the caption would be. */
+  aside?: React.ReactNode;
 };
-/** Group a dig into divider cards by decade (or by style when a decade is chosen). Pure, tested. */
+/** Group a dig into divider cards by decade, by genre when a decade is chosen, or by year when both are. Pure, tested. */
 export type BuildItems = (crate: Crate) => CrateItem[];
 /** Pulled-out record: sleeve turns to face me, disc slides out and spins while it plays. Loads its own ReleaseDetail. */
 export type RecordViewProps = { card: ReleaseCard; from: DOMRect | null; entry: Entry | null; onClose: () => void };

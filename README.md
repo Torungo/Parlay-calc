@@ -1,27 +1,33 @@
 # World Crate
 
+**[Open it: torungo.github.io/Parlay-calc](https://torungo.github.io/Parlay-calc/)**
+
 Dig through the world's records by country, genre and decade. Pick a country on the map, flip through a crate of real records from Discogs, play them, and keep songs and samples in crates of your own.
 
-It runs only on your computer. No account, no tracking, nothing is uploaded.
+It is a website. There is nothing to download, install or keep running.
 
-## Start it (Windows)
+## The first time
 
-1. Install [Node.js](https://nodejs.org) (22.13 or newer).
-2. Get the code: green **Code** button, **Download ZIP**, then unzip it. Or `git clone`.
-3. Make a file called `.env` next to `.env.example`, with this line:
+Discogs wants to know who is asking, so each browser needs a free token once:
 
-   ```
-   DISCOGS_TOKEN=paste-your-token-here
-   ```
+1. Sign in at [discogs.com/settings/developers](https://www.discogs.com/settings/developers) and press **Generate new token**.
+2. Open World Crate and paste it.
 
-   The token is free: [discogs.com/settings/developers](https://www.discogs.com/settings/developers), **Generate new token**. Keep it private. `.env` is never committed.
-4. Double-click **start.bat**. Or, in a terminal: `npm install` once, then `npm start`.
+The token stays in that browser and is sent to Discogs only. It is never in this repository, and other people who open the site cannot use it. Take it out again under **?**, **Change or remove the Discogs token**. To make it useless everywhere, generate a new one on the Discogs page.
 
-Your browser opens at http://localhost:4747. Close the black window to stop.
+On an iPhone, first add the site to the Home Screen (Share, **Add to Home Screen**), then open it from there and paste the token. Safari clears what a website saved when you have not used that site for a week. Home Screen apps are spared that.
 
-## Check it against live data
+## No song twice
 
-`npm run verify` tests your token, every country name, and five real searches, then prints what passed. It takes a few minutes because Discogs allows 60 requests a minute. `npm run verify -- --quick` does the short version.
+Discogs lists every pressing on its own: the first single, the reissue, the promo, the one from the country next door. World Crate shows each song once:
+
+- Versions of the same Discogs master count as one record.
+- So do two records by the same artist that share a song name. "Carmen / Old Buzzard" and "Carmen / Nueva York" share Carmen, so only one of them is in the crate. Remasters, reissues, live and instrumental versions in the title do not make it another song.
+- Of several copies, the one with a cover is shown, then the oldest.
+- **Dig again** brings songs you have not seen since you opened the page, until there are none left.
+- The same song by another artist stays. That is another recording.
+
+A search result only has the title of a record. When a song hides inside an album with another name, there is no way to know without opening that album.
 
 ## Shortcuts
 
@@ -38,20 +44,28 @@ Your browser opens at http://localhost:4747. Close the black window to stop.
 
 ## Where your things are
 
-Everything personal is in the `data` folder: playlists, saved links, the cache and automatic backups. Copy that folder to move to another computer, or use **Back up** in the app.
+Your crates, markers and pasted links are kept in the browser you use, not in this repository and not on a server. The browser also keeps a copy of each of the last 14 days you used it.
+
+To move to another device, or to be safe: **Your crates**, the **...** menu, **Save a backup**. Then **Restore from a backup** on the other one. Backups from the first version, the one that ran on your computer, work too.
 
 ## Good to know
 
-- **Country means where a record was released**, not where the artist is from. Switch to "Artists from here" for that. It uses MusicBrainz, which allows one request a second, so that crate fills up gradually.
-- The number on the orange sticker is how many people on Discogs say they own that record.
-- Playback is YouTube's own player, so it needs the internet and plays whatever YouTube has.
+- **Country means where a record was released**, not where the artist is from. Switch to "Artists from here" for that. It uses MusicBrainz, which allows one question a second, so that crate fills up gradually.
+- Discogs allows 60 requests a minute. When that is used up, the crate says how long it waits.
+- The number on the sticker is how many people on Discogs say they own that record. It is orange when almost nobody does.
+- Playback is YouTube's own player, so it plays whatever YouTube has.
 
 ## Data
 
-Records and images from [Discogs](https://www.discogs.com), artists from [MusicBrainz](https://musicbrainz.org), country shapes from [Natural Earth](https://www.naturalearthdata.com). This app uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs.
+Records and images from [Discogs](https://www.discogs.com), artists from [MusicBrainz](https://musicbrainz.org), country shapes from [Natural Earth](https://www.naturalearthdata.com). This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. "Discogs" is a trademark of Zink Media, LLC.
 
-## For developers
+## Changing the site
 
-`npm run dev`, `npm test`, `npm run typecheck`, `npm run build`. `CONTRACT.md` describes the structure. `npx tsx tests/fake-upstream/app.ts` runs the app against generated test records when there is no token.
+Every push to `main` is tested, built and put online by `.github/workflows/pages.yml`. That takes about two minutes.
 
-The site that used to live in this repository, 100K Sims, is on the `archive/100k-sims` branch.
+- `src/engine` does what a server would: it asks Discogs and MusicBrainz, keeps the answers and your crates in the browser (IndexedDB), and picks what goes into a crate. `songs.ts` has the rules for repeated songs.
+- `src/map`, `src/crate`, `src/player`, `src/playlists`, `src/filters` and `src/app` are the screens.
+- `npm install`, then `npm run dev`, `npm test`, `npm run typecheck`, `npm run build`.
+- `npm run standin` starts a stand-in for Discogs, MusicBrainz and YouTube with made-up records. The tests use the same one.
+
+The site that used to live here, 100K Sims, is on the branch `archive/100k-sims`.

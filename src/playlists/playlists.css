@@ -58,13 +58,15 @@
 .pl-menuitem[data-line='true']::before { content: ''; position: absolute; inset: -6px 6px auto; height: 1px; background: var(--line); }
 
 /* ---------- Shelf ---------- */
+.pl-kept { padding: var(--s-6) 0 var(--s-2); max-width: 62ch; color: var(--paper-2); font-size: var(--t-xs); }
+.pl-page .pl-kept .pl-textbutton { min-height: 0; margin: -10px 0; padding: 10px 0; color: var(--paper); }
 .pl-board { padding-top: var(--s-4); }
 .pl-board + .pl-board { padding-top: var(--s-6); }
 .pl-board > header { display: flex; align-items: baseline; gap: var(--s-3); padding-bottom: var(--s-2); }
 .pl-board h2 { font-size: var(--t-lg); font-weight: 660; }
 .pl-board > header p { color: var(--paper-2); }
 /* Crates stand on a board: one line under every row, unbroken because the cells touch. */
-.pl-crates { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(214px, 1fr)); }
+.pl-crates { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(214px, 17vw, 300px), 1fr)); }
 .pl-crates > li { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: flex-end; padding: var(--s-3) var(--s-5) 0 0; }
 .pl-crates > li::after, .pl-crates::after { content: ''; display: block; flex: none; height: 9px; background: var(--ink-2); box-shadow: 0 1px 0 var(--line) inset; }
 .pl-crates > li::after { margin: 0 calc(var(--s-5) * -1) 0 0; }
@@ -76,13 +78,15 @@
 .pl-standing:not([data-held]) .pl-crate:hover { transform: translateY(-5px); }
 .pl-standing[data-held] .pl-crate { filter: drop-shadow(0 18px 22px rgb(0 0 0 / 0.7)); }
 .pl-crate:focus-visible { outline-offset: 4px; }
-.pl-standact { position: absolute; right: calc(var(--s-5) + 4px); bottom: 13px; display: flex; z-index: 3; }
+.pl-standact { position: absolute; right: calc(var(--s-5) + 8px); bottom: 13px; display: flex; z-index: 3; }
 .pl-standact .iconbtn:hover { background: rgb(255 255 255 / 0.08); }
 .pl-touchhandle { display: none; }
 .pl-handle { touch-action: none; cursor: grab; }
 .pl-rename { position: absolute; left: 8px; right: calc(var(--s-5) + 8px); width: auto; bottom: 47px; z-index: 4; font-weight: 600; }
-.pl-gap { display: grid; place-items: center; align-content: center; gap: var(--s-2); width: 100%; aspect-ratio: 1.26; margin-bottom: 0; border-radius: 3px 3px 0 0; color: var(--paper-2); font-weight: 600; box-shadow: 0 0 0 1px var(--line) inset; }
-.pl-gap:hover { color: var(--paper); background: var(--ink-1); }
+.pl-gap { position: relative; display: block; width: 100%; color: var(--paper-2); font-weight: 600; }
+.pl-gap > span { position: absolute; inset: auto 0 0; height: 34%; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.pl-gap:hover { color: var(--paper); }
+.pl-gap:hover .crate-ghostbox { stroke: var(--paper-3); }
 .pl-first { flex: 1; display: grid; grid-template-columns: minmax(200px, 320px) minmax(0, 440px); align-content: center; justify-content: center; align-items: end; gap: clamp(32px, 6vw, 88px); padding: 0 var(--s-5) 12vh; }
 .pl-firstcrate { border-bottom: 9px solid var(--ink-2); }
 .pl-first > div:last-child { display: grid; gap: var(--s-4); }
@@ -125,6 +129,9 @@
 
 /* ---------- Open crate ---------- */
 .pl-sleeves { position: relative; flex: 1; min-height: 0; }
+.pl-sleeves .crate-light { top: -150px; }
+.pl-sleeves .crate-light .lamp { margin-top: 150px; }
+.pl-open .pl-head, .pl-open .pl-bar { position: relative; z-index: 1; }
 .pl-cap { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--s-4); min-width: 0; min-height: 0; }
 .pl-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s-4); }
 .pl-facts:not(:has(> :nth-child(2))) { display: none; }
@@ -326,6 +333,9 @@
   .pl-swatches label { padding: 4px; }
   .pl-swatches label > span:first-of-type { width: 36px; height: 36px; }
   .pl-touchhandle { display: inline-grid; }
+  /* Handle and menu in the two lower corners of the crate, its name and number between them. */
+  .pl-standact { left: 0; justify-content: space-between; pointer-events: none; }
+  .pl-standact > * { pointer-events: auto; }
   .btn.pl-statusbtn, .pl-textbutton { min-height: 44px; }
   .pl-target kbd { display: none; }
   .pl-rowart > span:last-child { opacity: 1; background: rgb(0 0 0 / 0.35); }

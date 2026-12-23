@@ -1,5 +1,6 @@
 import type { FlySleeve } from '@/props';
 import { isCalm } from '@/lib/motion';
+import { MINI } from './mini';
 
 const FLIGHT = 520, DROP = 380;
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
@@ -8,7 +9,7 @@ const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 export const flySleeve: FlySleeve = async ({ cover, from, to }) => {
   if (isCalm() || !from.width || !to.width || typeof document.body.animate !== 'function') return;
   const layer = document.createElement('div'), sleeve = document.createElement('div');
-  const size = from.width, end = (to.width * 0.84) / size;
+  const size = from.width, end = (to.width * MINI.landing.width) / size;
   layer.setAttribute('aria-hidden', 'true');
   layer.style.cssText = 'position:fixed;inset:0;z-index:var(--z-toast);pointer-events:none;overflow:hidden';
   sleeve.style.cssText = `position:absolute;left:0;top:0;width:${size}px;height:${size}px;transform-origin:50% 50%;border-radius:var(--r-sleeve);background:var(--card);box-shadow:var(--shadow-sleeve);will-change:transform`;
@@ -17,7 +18,7 @@ export const flySleeve: FlySleeve = async ({ cover, from, to }) => {
   try {
     // Everything below is about the sleeve's middle.
     const a = { x: from.left + from.width / 2, y: from.top + from.height / 2 };
-    const half = (size * end) / 2, mouth = to.top + to.height * 0.5; // top of the front board
+    const half = (size * end) / 2, mouth = to.top + to.height * MINI.landing.mouth; // top of the front board
     const b = { x: to.left + to.width / 2, y: Math.max(half * 0.5, to.top - half * 0.75) };
     const high = Math.min(a.y, b.y), over = Math.min(170, 50 + Math.hypot(b.x - a.x, b.y - a.y) * 0.16);
     const peak = Math.min(high, Math.max(size * 0.45, high - over)); // over the higher end, but not out of the window
@@ -31,7 +32,7 @@ export const flySleeve: FlySleeve = async ({ cover, from, to }) => {
     await sleeve.animate(frames, { duration: FLIGHT, easing: 'linear', fill: 'forwards' }).finished;
     // Behind the front board from here on.
     layer.style.clipPath = `inset(0 0 ${Math.max(0, innerHeight - mouth)}px 0)`;
-    const rest = to.top + to.height * 0.16 + half; // its top edge ends level with the others
+    const rest = to.top + to.height * MINI.landing.top + half; // its top edge ends level with the others
     await sleeve.animate([
       { transform: at(b.x, b.y, end, 0), easing: 'cubic-bezier(.5,0,.9,.6)' },
       { transform: at(b.x, rest + half * 0.07, end, 0.6), offset: 0.52, easing: 'ease-out' },

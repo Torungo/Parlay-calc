@@ -1,16 +1,18 @@
-.crate { --edge: color-mix(in oklab, var(--paper) 30%, var(--ink-1)); position: relative; width: 100%; height: 100%; min-height: 260px; overflow: hidden; }
+.crate { --edge: color-mix(in oklab, var(--paper) 34%, var(--ink-1)); position: relative; width: 100%; height: 100%; min-height: 260px; }
+.crate-light { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .crate-stage { position: absolute; inset: 0 0 var(--below) 0; touch-action: none; user-select: none; -webkit-user-select: none; }
 .crate-stage[data-grab] { cursor: grabbing; }
 .crate-list { position: absolute; inset: 0; outline: none; isolation: isolate; /* sleeves stack among themselves, behind the front board */ }
-/* Focus is drawn on the record in front, not around the whole stage. */
-.crate-list:focus-visible .crate-sleeve[data-current] .crate-paper { outline: 2px solid var(--sticker); outline-offset: 3px; }
+/* Focus is drawn on the record in front, and only when I got here with Tab, so it never frames a cover for nothing. */
+.crate[data-keys] .crate-list:focus .crate-sleeve[data-current] .crate-paper { outline: 2px solid var(--paper); outline-offset: 4px; }
 
 .crate-sleeve, .crate-board, .crate-front-label { position: absolute; left: var(--ox); top: var(--oy); transform-origin: 0 0; }
 .crate-sleeve { width: var(--size); height: var(--size); will-change: transform; cursor: pointer; }
 .crate-peek { position: absolute; inset: 0; transition: transform 0.16s ease-out; }
 .crate-peek[data-out='true'] { visibility: hidden; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .crate-stage:not([data-grab]) .crate-sleeve:not([data-current]):hover .crate-peek { transform: translateY(-3.5%); }
+  .crate-stage:not([data-grab]) .crate-sleeve:not([data-current]):not([data-passed]):hover .crate-peek { transform: translateY(-5%); }
+  .crate-stage:not([data-grab]) .crate-sleeve[data-current]:hover .crate-peek { transform: translateY(-1.6%); }
 }
 /* Card stock: a pale cut edge along the top, a dark slit on the right where the record goes in, corners rubbed a little. */
 .crate-paper { position: absolute; inset: 0; border-radius: var(--r-sleeve); pointer-events: none;
@@ -18,25 +20,37 @@
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.05) inset, 0 -2px 0 color-mix(in oklab, var(--paper) 72%, var(--ink-0)), 0 -3px 0 rgb(0 0 0 / 0.55); }
 .crate-paper::before { content: ''; position: absolute; inset: 0; border-radius: inherit; opacity: 0.32;
   background: radial-gradient(circle at 0 0, var(--paper) 0, transparent 5%), radial-gradient(circle at 100% 0, var(--paper) 0, transparent 4%), linear-gradient(180deg, rgb(255 255 255 / 0.5), transparent 1.6%); }
-.crate-sleeve[data-current]::before { content: ''; position: absolute; inset: 4% 0 -4%; border-radius: 4px; box-shadow: 0 0 60px 12px rgb(0 0 0 / 0.7); }
-.crate-shade { position: absolute; inset: 0; border-radius: var(--r-sleeve); opacity: 0; pointer-events: none; background: linear-gradient(180deg, rgb(0 0 0 / 0.62), rgb(0 0 0) 46%); }
+.crate-sleeve[data-current]::before { content: ''; position: absolute; inset: 5% 1% -4%; border-radius: 4px; box-shadow: 0 -10px 44px 6px rgb(0 0 0 / 0.62), 0 0 90px 10px rgb(0 0 0 / 0.4); }
+/* The lamp catches the sleeve I am holding: brighter at the top, falling off toward the crate. */
+.crate-sleeve[data-current] .crate-paper::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(172deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.03) 26%, transparent 46%, rgb(0 0 0 / 0.16)); }
+.crate-shade { position: absolute; inset: 0; border-radius: var(--r-sleeve); opacity: 0; pointer-events: none; background: linear-gradient(180deg, rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.94) 40%); }
 
 /* Divider: buff stock, one cut tab. */
 .crate-card { position: absolute; inset: 0; border-radius: 3px; background: var(--card); box-shadow: 0 -1px 0 color-mix(in oklab, var(--card) 60%, white), 0 -2px 0 rgb(0 0 0 / 0.4); }
 .crate-tab { position: absolute; bottom: calc(100% - 1px); height: calc(var(--size) * 0.115); min-height: 26px; display: grid; place-items: center; padding: 0 6px; background: var(--card); color: var(--card-ink); clip-path: polygon(5% 0, 95% 0, 100% 100%, 0 100%); border-radius: 4px 4px 0 0; }
 .crate-tab span { font: 400 clamp(13px, calc(var(--size) * 0.054), 21px) / 1.15 var(--display); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crate-divider[data-passed] .crate-tab { visibility: hidden; }
 .crate-divider .crate-shade { background: linear-gradient(180deg, rgb(0 0 0 / 0.3), rgb(0 0 0) 50%); }
+.crate-divider[data-passed] .crate-shade { background: #000; }
 
-/* Boards */
+/* Boards: matte black, thick enough to have a lit rim and a body. The front stands against the sheet, so it is the lightest. */
 .crate-shell { position: absolute; inset: 0; pointer-events: none; }
-.crate-floor { background: var(--ink-0); }
-.crate-back, .crate-left, .crate-right { background: linear-gradient(180deg, color-mix(in oklab, var(--edge) 22%, var(--ink-3)), var(--ink-1) 70%); }
+.crate-floor { background: #050505; }
+.crate-back, .crate-left, .crate-right { background: linear-gradient(180deg, color-mix(in oklab, var(--edge) 30%, var(--ink-2)), #0a0a09 78%); }
 .crate-rim-back, .crate-rim-side, .crate-rim-front { background: var(--edge); }
-.crate-rim-back { opacity: 0.35; }
-.crate-rim-side { -webkit-mask: linear-gradient(180deg, rgb(0 0 0 / 0.35), #000); mask: linear-gradient(180deg, rgb(0 0 0 / 0.35), #000); }
-.crate-face { background: linear-gradient(180deg, var(--ink-2), var(--ink-1) 55%, var(--ink-0)); }
-.crate-front-label { background: var(--card); color: var(--card-ink); padding: 0 18px; height: calc(var(--size) * 0.125); min-height: 28px; max-width: calc(var(--size) * 0.8); border-radius: 2px; box-shadow: 0 2px 0 rgb(0 0 0 / 0.5); }
-.crate-front-label span { display: block; font: 400 clamp(14px, calc(var(--size) * 0.062), 24px) / 1.2 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crate-rim-back { opacity: 0.4; }
+.crate-rim-side { -webkit-mask: linear-gradient(180deg, rgb(0 0 0 / 0.4), #000); mask: linear-gradient(180deg, rgb(0 0 0 / 0.4), #000); }
+.crate-rim-front { background: linear-gradient(90deg, color-mix(in oklab, var(--edge) 70%, var(--ink-1)), color-mix(in oklab, var(--edge) 82%, var(--paper)) 38% 62%, color-mix(in oklab, var(--edge) 70%, var(--ink-1))); }
+.crate-face { background: linear-gradient(180deg, color-mix(in oklab, var(--edge) 34%, var(--ink-2)), color-mix(in oklab, var(--edge) 12%, var(--ink-1)) 62%, var(--ink-1)); box-shadow: 0 1px 0 rgb(255 255 255 / 0.14) inset, 0 0 0 1px rgb(0 0 0 / 0.6), 0 40px 70px -10px #000; }
+.crate-front-label { background: var(--card); color: var(--card-ink); padding: 0 14px; height: calc(var(--size) * 0.115); min-height: 28px; max-width: calc(var(--size) * 1.05); border-radius: 2px; box-shadow: 0 1px 0 rgb(255 255 255 / 0.5) inset, 0 2px 0 rgb(0 0 0 / 0.55), 0 8px 18px rgb(0 0 0 / 0.5); transition: background-color 0.15s; }
+.crate-front-label:hover { background: color-mix(in oklab, var(--card) 80%, white); }
+.crate-front-label span { display: block; font: 400 clamp(14px, calc(var(--size) * 0.056), 28px) / 1.2 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Light over the crate, in the color of the cover in front */
+.crate-light .lamp { left: var(--ox); top: calc(var(--oy) + var(--size) * 0.42); width: calc(var(--size) * 3.5); height: calc(var(--size) * 2.7); }
+
+/* Price sticker, top right on every sleeve */
+.crate-price { position: absolute; right: 5%; top: 4.6%; --d: calc(var(--size) * 0.17); }
 
 /* Loading */
 .crate-ghost { cursor: default; }
@@ -46,34 +60,30 @@
 @keyframes crate-breath { 50% { opacity: 0.1; } }
 
 /* Caption: a fixed box, so nothing moves while sleeves go by. */
-.crate-side { position: absolute; left: var(--side); width: var(--side-w); top: var(--side-top); bottom: var(--s-4); display: flex; flex-direction: column; gap: var(--s-4); }
-.crate-caption { height: min(max(318px, calc(var(--size) - 60px)), calc(100% - 60px)); display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-4); overflow: hidden; }
-.crate-names { min-width: 0; min-height: 0; flex: 1; overflow: hidden; }
-.crate-names h3 { font-size: clamp(1.5rem, 2.3vw, 2.125rem); line-height: 1.08; font-weight: 680; font-stretch: 86%; letter-spacing: -0.012em; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-bottom: 0.08em; }
+.crate-side { position: absolute; left: var(--side); width: var(--side-w); top: var(--side-top); bottom: var(--s-5); display: flex; flex-direction: column; gap: var(--s-5); }
+.crate-caption { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--s-5); overflow: hidden; animation: crate-say 0.22s ease-out; }
+@keyframes crate-say { from { opacity: 0; transform: translateX(10px); } }
+.crate-names { min-width: 0; min-height: 0; }
+.crate-names h3 { font-size: clamp(1.625rem, calc(var(--size) * 0.092), 2.75rem); line-height: 1.04; font-weight: 700; font-stretch: 84%; letter-spacing: -0.016em; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-bottom: 0.08em; }
 .crate-names:has(.crate-sub) h3 { -webkit-line-clamp: 2; }
 .crate-names [dir] { text-align: left; } /* one edge to read down, whatever the script */
 .crate-sub { margin-top: var(--s-1); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.crate-artist { margin-top: var(--s-2); font-size: var(--t-md); line-height: 1.3; color: var(--paper); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.crate-origin { margin-top: var(--s-4); display: flex; gap: var(--s-3); font-weight: 600; }
+.crate-artist { margin-top: var(--s-2); font-size: clamp(1.0625rem, calc(var(--size) * 0.048), 1.375rem); line-height: 1.25; color: var(--paper); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.crate-origin { margin-top: var(--s-4); display: flex; gap: var(--s-3); font-weight: 650; }
 .crate-origin span { font-weight: 450; color: var(--paper-2); }
 .crate-fact { color: var(--paper-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.crate-rarity { display: flex; align-items: center; gap: var(--s-3); line-height: 1.3; font-weight: 600; }
-.crate-rarity p span { display: block; font-weight: 450; color: var(--paper-2); }
 .crate-actions { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; min-height: 44px; }
 .crate-count { margin-left: auto; color: var(--paper-2); font-size: var(--t-xs); }
 .crate-move { touch-action: none; cursor: grab; }
-.crate-caption-ghost { gap: var(--s-3); justify-content: flex-start; }
-.crate-caption-ghost i { height: 22px; border-radius: 3px; background: var(--ink-3); }
+.crate-caption-ghost { gap: var(--s-3); animation: none; }
+.crate-caption-ghost i { height: 24px; border-radius: 3px; background: var(--ink-3); }
 
-/* Phone: caption under the crate, sticker to its right. */
-.crate[data-wide='false'] .crate-side { left: 0; width: 100%; top: auto; bottom: 0; height: var(--below); padding: var(--s-2) var(--s-4) var(--s-3); gap: var(--s-2); justify-content: space-between; background: var(--ink-0); }
-.crate[data-wide='false'] .crate-caption { height: auto; flex: 1; min-height: 0; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--s-3); overflow: hidden; }
-.crate[data-wide='false'] .crate-names { flex: 1; }
-.crate[data-wide='false'] .crate-caption-ghost { flex-direction: column; }
-.crate[data-wide='false'] .crate-names h3 { font-size: 1.25rem; -webkit-line-clamp: 2; }
+/* Phone: caption under the crate. The sticker on the sleeve already gives the number. */
+.crate[data-wide='false'] .crate-side { left: 0; width: 100%; top: auto; bottom: 0; height: var(--below); padding: var(--s-3) var(--s-4); gap: var(--s-2); justify-content: space-between; background: linear-gradient(180deg, transparent, var(--ink-1) 14px); }
+.crate[data-wide='false'] .crate-caption { flex: 1; gap: var(--s-1); animation-name: crate-say-up; }
+@keyframes crate-say-up { from { opacity: 0; transform: translateY(6px); } }
+.crate[data-wide='false'] .crate-names h3 { font-size: 1.3125rem; -webkit-line-clamp: 2; }
 .crate[data-wide='false'] .crate-artist { margin-top: 2px; font-size: var(--t-sm); -webkit-line-clamp: 1; }
 .crate[data-wide='false'] .crate-origin { margin-top: var(--s-1); font-size: var(--t-xs); }
-.crate[data-wide='false'] .crate-fact { font-size: var(--t-xs); }
-.crate[data-wide='false'] .crate-rarity { flex-direction: column; text-align: center; font-size: 12px; width: 84px; gap: var(--s-1); }
-.crate[data-wide='false'] .crate-rarity p span { display: none; }
-@media (prefers-reduced-motion: reduce) { .crate-peek { transition: none; } .crate-breath { animation: none; opacity: 0.05; } .crate-art-img[data-over='true'] { transition: none; } }
+.crate[data-wide='false'] .crate-fact, .crate[data-wide='false'] .rarity { display: none; }
+@media (prefers-reduced-motion: reduce) { .crate-peek { transition: none; } .crate-breath, .crate-caption { animation: none; } .crate-breath { opacity: 0.05; } .crate-art-img[data-over='true'] { transition: none; } }

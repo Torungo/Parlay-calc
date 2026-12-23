@@ -9,19 +9,24 @@ import { route, SHORTCUTS, type Layer, type Press } from './shortcuts';
 const card = { id: 1, title: 'T', artist: 'A' } as ReleaseCard;
 const crate = (n: number, p: Partial<Crate> = {}): Crate => ({
   digId: 'x', countryId: 'PA', filters: DEFAULT_FILTERS, cards: Array.from({ length: n }, (_, i) => ({ ...card, id: i })), total: n, totalExact: true,
-  searched: [], sparse: false, widen: [], pending: false, artists: null, notice: null, fromCache: false, ...p,
+  searched: [], sparse: false, widen: [], pending: false, artists: null, notice: null, fromCache: false, repeats: 0, ...p,
 });
 const artists = { ...DEFAULT_FILTERS, mode: 'artists' as const };
 
 describe('count sentences', () => {
-  it('gives the total and the size of the crate', () => { expect(countSentence(crate(60, { total: 1684 }), 'Panama')).toBe('1,684 records released here match, 60 in this crate'); });
-  it('says about when near-miss names were counted', () => { expect(countSentence(crate(60, { total: 1684, totalExact: false }), 'Guinea')).toBe('About 1,684 records released here match, 60 in this crate'); });
+  it('gives the total and the size of the crate', () => { expect(countSentence(crate(60, { total: 1684, repeats: null }), 'Panama')).toBe('1,684 records released here match. 60 are in this crate, no song twice'); });
+  it('says about when near-miss names were counted', () => { expect(countSentence(crate(60, { total: 1684, totalExact: false, repeats: null }), 'Guinea')).toBe('About 1,684 records released here match. 60 are in this crate, no song twice'); });
+  it('says how many were left out as repeats', () => {
+    expect(countSentence(crate(50, { total: 84, repeats: 34 }), 'Malta')).toBe('84 records released here match. 34 repeat a song, so 50 are in this crate');
+    expect(countSentence(crate(1, { total: 2, repeats: 1 }), 'Malta')).toBe('2 records released here match. 1 repeats a song, so 1 is in this crate');
+    expect(countSentence(crate(60, { total: 84, repeats: 4 }), 'Malta')).toBe('84 records released here match. 60 are in this crate, no song twice');
+  });
   it('is grammatical when small', () => {
     expect(countSentence(crate(1), 'Tuvalu')).toBe('1 record released here matches, and this is it');
     expect(countSentence(crate(2), 'Tuvalu')).toBe('2 records released here match, both in this crate');
     expect(countSentence(crate(9), 'Tuvalu')).toBe('9 records released here match, all in this crate');
     expect(countSentence(crate(0), 'Tuvalu')).toBe('No records released here match');
-    expect(countSentence(crate(0, { total: 1 }), 'Tuvalu')).toBe('1 record released here matches, 0 in this crate');
+    expect(countSentence(crate(0, { total: 1 }), 'Tuvalu')).toBe('1 record released here matches. 0 are in this crate, no song twice');
   });
   it('never invents a total', () => { expect(countSentence(crate(12, { total: null }), 'Panama')).toBe('12 records in this crate'); });
   it('talks about artists in artists mode', () => {
@@ -41,6 +46,7 @@ describe('crate messages', () => {
   it('is quiet when all is well', () => { expect(crateNote(crate(60), 'Panama', false)).toBeNull(); });
   it('is honest about a sparse crate', () => { expect(crateNote(crate(1, { sparse: true }), 'Tuvalu', false)).toMatchObject({ title: 'Discogs has only 1 record for this search. That is everything there is.', widen: true }); });
   it('does not claim completeness when some are missing', () => { expect(crateNote(crate(5, { sparse: true, total: 9 }), 'Tuvalu', false)?.title).toBe('Discogs has only 9 records for this search.'); });
+  it('counts repeats as seen', () => { expect(crateNote(crate(3, { sparse: true, total: 9, repeats: 6 }), 'Tuvalu', false)?.title).toBe('Discogs has only 9 records for this search. 6 repeat a song, so 3 are here.'); });
   it('reports artists progress', () => {
     expect(crateNote(crate(0, { filters: artists, total: null, pending: true, artists: { checked: 6, known: 20 } }), 'Ethiopia', false)).toEqual({ title: 'Checked 6 of 20 artists from Ethiopia so far', progress: { checked: 6, known: 20 } });
     expect(crateNote(crate(0, { filters: artists, total: null, pending: true }), 'Ethiopia', false)?.title).toBe('Looking for artists from Ethiopia');
@@ -52,7 +58,7 @@ describe('crate messages', () => {
   });
   it('passes on a notice', () => { expect(crateNote(crate(60, { notice: 'Saved copy from 3 December.' }), 'Chad', false)?.title).toBe('Saved copy from 3 December.'); });
   it('has words for every failure', () => {
-    for (const code of ['no_token', 'bad_token', 'offline', 'rate_limited', 'upstream', 'not_found', 'bad_request', 'server_down'] as const) expect(failNote({ code, message: '' }).title.length).toBeGreaterThan(5);
+    for (const code of ['no_token', 'bad_token', 'offline', 'rate_limited', 'upstream', 'not_found', 'bad_request', 'storage'] as const) expect(failNote({ code, message: '' }).title.length).toBeGreaterThan(5);
   });
   it('offers ways out that change something', () => {
     expect(fallbackWiden({ ...DEFAULT_FILTERS, genre: 'Jazz', decade: 1970 }).map((w) => w.label)).toEqual(['Any decade', 'Any genre', 'Artists from here']);

@@ -1,7 +1,8 @@
-/** All my crates and what is in them. The screen changes at once; the server is told right after, and a refusal puts things back. */
+/** All my crates and what is in them. The screen changes at once; the browser's storage is told right after, and a refusal puts things back. */
 import { create } from 'zustand';
-import { api, ApiFailure } from '@shared/api';
+import { api, ApiFailure } from '@/engine/api';
 import type { Entry, EntryPatch, NewEntry, Playlist, Video } from '@shared/types';
+import { onOtherTab } from '@/engine/crates/shelf';
 import { toast, useToasts } from '@/state/toasts';
 import { entryTitle, mergeOrder } from './logic';
 
@@ -24,7 +25,8 @@ type S = {
   duplicate: (id: string) => Promise<Playlist | null>;
   reorder: (ids: string[]) => Promise<void>;
 
-  addEntry: (playlistId: string, e: NewEntry) => Promise<Added | null>;
+  /** `anyway`: also when that song is already in there from another release. */
+  addEntry: (playlistId: string, e: NewEntry, anyway?: boolean) => Promise<Added | null>;
   /** Changes an entry now and saves it after `wait` ms of quiet. Returns the changed entry. */
   patchEntry: (e: Entry, p: Omit<EntryPatch, 'playlistId'>, wait?: number) => Entry;
   retrySave: (id: string) => void;
@@ -35,7 +37,7 @@ type S = {
   findVideo: (e: Entry) => Promise<Video | null>;
 };
 
-const UNSENT = 'Not saved. The local server is not answering.';
+const UNSENT = 'Not saved. This browser would not keep it.';
 const LAST = 'world-crate.last-crate';
 const remembered = (): string | null => { try { return localStorage.getItem(LAST); } catch { return null; } };
 const why = (e: unknown): string => (e instanceof ApiFailure || e instanceof Error ? e.message : 'Something went wrong.');
@@ -100,12 +102,11 @@ export const usePlaylists = create<S>((set, get) => {
   };
 
   // Closing the window in the middle of a sentence should not lose it.
-  if (typeof window !== 'undefined') window.addEventListener('pagehide', () => {
-    for (const [id, d] of drafts) {
-      if (!Object.keys(d.patch).length) continue;
-      void fetch(`/api/entries/${id}`, { method: 'PATCH', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(d.patch) }).catch(() => {});
-    }
-  });
+  if (typeof window !== 'undefined') {
+    const now = () => { if (document.visibilityState === 'hidden') for (const id of drafts.keys()) void flush(id); };
+    document.addEventListener('visibilitychange', now); window.addEventListener('pagehide', now);
+    onOtherTab(() => { if (get().status === 'ready') void get().load(); });
+  }
 
   return {
     list: [], entries: {}, status: 'idle', error: null, saves: {}, rev: 0, lastUsed: remembered(),
@@ -166,10 +167,10 @@ export const usePlaylists = create<S>((set, get) => {
       await api_(() => api.orderPlaylists(next.map((p) => p.id)), () => changed({ list: old }), 'The order was not saved.');
     },
 
-    addEntry: async (playlistId, e) => {
-      const got = await api_(() => api.addEntry(playlistId, e), () => {}, 'Not saved.');
+    addEntry: async (playlistId, e, anyway = false) => {
+      const got = await api_(() => api.addEntry(playlistId, e, anyway), () => {}, 'Not saved.');
       if (!got) return null;
-      const { existing, ...entry } = got; // the server adds `existing` when it was already there
+      const { existing, ...entry } = got; // `existing` when it was already there
       if (!existing) put(playlistId, (l) => [...l.filter((x) => x.id !== entry.id), entry]);
       set({ lastUsed: playlistId });
       try { localStorage.setItem(LAST, playlistId); } catch { /* private window */ }

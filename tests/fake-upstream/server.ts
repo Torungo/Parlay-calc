@@ -1,17 +1,16 @@
 /**
- * A stand-in for Discogs, MusicBrainz, Discogs' image host and YouTube oEmbed, for tests and for looking at the app.
+ * A stand-in for Discogs, MusicBrainz, Discogs' image host and YouTube oEmbed, for tests and for looking at the site.
  *
- * Whole app against it:   npx tsx tests/fake-upstream/app.ts <port>        (see app.ts for its options)
- * Only the stand-in:      npx tsx tests/fake-upstream/run.ts <port>        (prints the environment the real server needs)
- * From a test:            const fake = await startFakeUpstream(0); Object.assign(process.env, fake.env)
- *
- * The real server accepts these addresses only when NODE_ENV=test.
+ *   npx tsx tests/fake-upstream/run.ts <port>                            starts it alone
+ *   const fake = await startFakeUpstream(0); Object.assign(upstreams, fake.urls)     from a test
  *
  * Change its behaviour while it runs, with `fake.options` or over HTTP (values as below):
  *   curl -X POST localhost:<port>/__control -d '{"offline":true}'
  *   curl localhost:<port>/__stats        requests so far, by kind
  *
- * Tokens: anything is accepted except a missing one (401) and one that starts with "bad" (401).
+ * Like the real one, seen from a web page on 23 December 2026: without a token every address answers 401 readably. With a token it
+ * does not accept, and with 429, the header that lets a page read the answer is missing.
+ * Tokens: anything is accepted except a missing one and one that starts with "bad".
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -31,12 +30,13 @@ export type FakeOptions = {
   sortWorks: boolean; // sort=have
   range: 'works' | 'empty' | 'first' | 'ignored'; // what year=1970-1979 does: finds the decade, nothing, only 1970, or every year
   goneArtists: boolean; // /artists/{id}/releases answers 404
+  mbGapMs: number; // MusicBrainz sheds anything faster than this
 };
-export const DEFAULTS: FakeOptions = { offline: false, latency: 0, rateLimit: 60, fail429: 0, fail500: 0, fail503: 0, fail504: 0, retryAfter: null, exactCountry: false, sortWorks: true, range: 'works', goneArtists: false };
+export const DEFAULTS: FakeOptions = { offline: false, latency: 0, rateLimit: 60, fail429: 0, fail500: 0, fail503: 0, fail504: 0, retryAfter: null, exactCountry: false, sortWorks: true, range: 'works', goneArtists: false, mbGapMs: 700 };
 /** Everything we could not verify about the real Discogs goes wrong at once. */
 export const STRICT: Partial<FakeOptions> = { exactCountry: false, sortWorks: false, range: 'first' };
 export type Hit = { kind: 'discogs' | 'musicbrainz' | 'image' | 'youtube'; url: string; status: number; at: number };
-export type Fake = { port: number; url: string; env: Record<string, string>; options: FakeOptions; hits: Hit[]; reset(): void; close(): Promise<void> };
+export type Fake = { port: number; url: string; urls: { discogs: string; musicbrainz: string; youtube: string }; options: FakeOptions; hits: Hit[]; reset(): void; close(): Promise<void> };
 
 const thumbUrl = (r: Rec, px: number) => (r.art === 'none' ? '' : r.art === 'spacer' ? 'https://st.discogs.com/0123456789abcdef/images/spacer.gif' : `https://i.discogs.com/TESTsignature/rs:fit/g:sm/q:40/h:${px}/w:${px}/TEST-R-${r.seed}.png`);
 const base = (r: Rec) => ({ id: r.id, master_id: r.master, master_url: r.master ? `https://api.discogs.com/masters/${r.master}` : null, resource_url: `https://api.discogs.com/releases/${r.id}` });
@@ -80,7 +80,8 @@ export async function startFakeUpstream(port = 0, initial: Partial<FakeOptions> 
     const send = (status: number, body: unknown, headers: Record<string, string> = {}) => {
       hits.push({ kind, url: q.url ?? '', status, at: Date.now() });
       const raw = Buffer.isBuffer(body) || typeof body === 'string';
-      r.writeHead(status, { 'content-type': 'application/json', ...headers }).end(raw ? body : JSON.stringify(body));
+      const { hidden, ...rest } = headers, open: Record<string, string> = hidden || kind === 'image' ? {} : { 'access-control-allow-origin': '*' };
+      r.writeHead(status, { 'content-type': 'application/json', ...open, ...rest }).end(raw ? body : JSON.stringify(body));
     };
     if (p === '/__stats') { const by: Record<string, number> = {}; for (const h of hits) by[`${h.kind} ${h.status}`] = (by[`${h.kind} ${h.status}`] ?? 0) + 1; r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ requests: by, options })); return; }
     if (p === '/__control') { let b = ''; for await (const c of q) b += c; Object.assign(options, JSON.parse(b || '{}')); r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(options)); return; }
@@ -107,8 +108,7 @@ export async function startFakeUpstream(port = 0, initial: Partial<FakeOptions> 
       if (options.fail503 > 0) { options.fail503--; return send(503, { error: 'The MusicBrainz web server is currently busy. Please try again later.' }, wait); }
       if (options.fail504 > 0) { options.fail504--; return send(504, '<html><body><h1>504 Gateway Time-out</h1></body></html>', { 'content-type': 'text/html' }); }
       const now = Date.now(), gap = now - lastMb; lastMb = now;
-      // Real pace only: a few milliseconds of jitter would trip a faster test.
-      if (!process.env.WORLD_CRATE_TEST_MB_GAP && gap < 700) return send(503, { error: 'Your requests are exceeding the allowable rate limit.' }, { 'retry-after': '1' });
+      if (gap < options.mbGapMs) return send(503, { error: 'Your requests are exceeding the allowable rate limit.' }, { 'retry-after': '1' });
       const one = /^\/ws\/2\/artist\/7e570000-0000-4000-8000-(\d{12})$/.exec(p);
       if (one) {
         const a = artistById(Number(one[1]));
@@ -126,12 +126,11 @@ export async function startFakeUpstream(port = 0, initial: Partial<FakeOptions> 
     }
 
     // ---- Discogs ----
-    const now = Date.now(), auth = /^Discogs token=(.+)$/.exec(q.headers.authorization ?? '')?.[1];
-    if (!auth || auth.startsWith('bad')) return send(401, { message: 'You must authenticate to access this resource.' });
-    if (!q.headers['user-agent'] || /node|undici/i.test(q.headers['user-agent'])) return send(403, { message: 'A unique User-Agent is required.' });
+    const now = Date.now(), auth = g('token');
+    if (!auth || auth.startsWith('bad')) return send(401, { message: auth ? 'Invalid consumer token. Please register an app before making requests.' : 'You must authenticate to access this resource.' }, auth ? { hidden: '1' } : {});
     sent = sent.filter((t) => t > now - 60_000);
     const headers = () => ({ 'x-discogs-ratelimit': String(options.rateLimit), 'x-discogs-ratelimit-used': String(sent.length), 'x-discogs-ratelimit-remaining': String(Math.max(0, options.rateLimit - sent.length)) });
-    if (options.fail429 > 0 || sent.length >= options.rateLimit) { if (options.fail429 > 0) options.fail429--; return send(429, { message: 'You are making requests too quickly.' }, { ...headers(), ...wait }); }
+    if (options.fail429 > 0 || sent.length >= options.rateLimit) { if (options.fail429 > 0) options.fail429--; return send(429, { message: 'You are making requests too quickly.' }, { ...headers(), ...wait, hidden: '1' }); }
     sent.push(now);
     if (options.fail500 > 0) { options.fail500--; return send(500, '<html>Internal Server Error</html>', { ...headers(), 'content-type': 'text/html' }); }
     if (p === '/oauth/identity') return send(200, { id: 1, username: 'TESTUSER', resource_url: '', consumer_name: 'TEST' }, headers());
@@ -149,7 +148,7 @@ export async function startFakeUpstream(port = 0, initial: Partial<FakeOptions> 
       const perPage = Math.min(100, Math.max(1, Number(g('per_page') ?? 50))), page = Math.max(1, Number(g('page') ?? 1)), y = /^(\d{4})(?:-(\d{4}))?$/.exec(g('year') ?? '');
       if (page > 1 && (page - 1) * perPage >= 10_000) return send(404, { message: 'Pagination above 10000 is not allowed.' }, headers());
       const nothing = y?.[2] && options.range === 'empty', years: [number, number] | null = !y || (y[2] && options.range === 'ignored') ? null : [Number(y[1]), Number((options.range === 'first' ? null : y[2]) ?? y[1])];
-      const { total, recs } = nothing ? { total: 0, recs: [] } : find({ country: g('country'), genre: g('genre'), style: g('style'), years, artist: g('artist'), sort: g('sort'), asc: g('sort_order') === 'asc' }, page, perPage, { exact: options.exactCountry, sort: options.sortWorks });
+      const { total, recs } = nothing ? { total: 0, recs: [] } : find({ country: g('country'), genre: g('genre'), style: null, years, artist: g('artist'), sort: g('sort'), asc: g('sort_order') === 'asc' }, page, perPage, { exact: options.exactCountry, sort: options.sortWorks });
       if (page > 1 && page > Math.ceil(total / perPage)) return send(404, { message: `Page ${page} is outside of valid range.` }, headers());
       return send(200, { pagination: { page, pages: Math.max(1, Math.ceil(total / perPage)), per_page: perPage, items: total, urls: {} }, results: recs.map(asResult) }, headers());
     }
@@ -161,7 +160,7 @@ export async function startFakeUpstream(port = 0, initial: Partial<FakeOptions> 
   const at = (server.address() as AddressInfo).port, url = `http://127.0.0.1:${at}`;
   return {
     port: at, url, options, hits,
-    env: { NODE_ENV: 'test', DISCOGS_TOKEN: 'TEST-token-not-real', WORLD_CRATE_DISCOGS_URL: url, WORLD_CRATE_MUSICBRAINZ_URL: url, WORLD_CRATE_IMAGES_URL: `${url}/img`, WORLD_CRATE_YOUTUBE_URL: url },
+    urls: { discogs: url, musicbrainz: url, youtube: url },
     reset() { Object.assign(options, DEFAULTS, initial); hits.length = 0; sent = []; lastMb = 0; },
     close: () => new Promise((ok) => { server.closeAllConnections(); server.close(() => ok()); }),
   };

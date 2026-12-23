@@ -2,23 +2,32 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, 
 import { flushSync } from 'react-dom';
 import { animate, motionValue, type AnimationPlaybackControls } from 'motion/react';
 import type { CrateItem, VinylCrateProps } from '@/props';
-import { count } from '@/lib/format';
+import { count, releasedIn } from '@/lib/format';
 import { spring, useCalm } from '@/lib/motion';
 import { useApp } from '@/state/app';
-import { Button, Icon, RaritySticker } from '@/ui';
+import { Button, Icon, PriceSticker, RarityLine } from '@/ui';
 import { hash } from './hash';
+import { Lamp } from './Lamp';
 import { boardTransform, CRATE, pose, project, sleeveTransform, topEdge } from './pose';
 import { SleeveArt } from './SleeveArt';
 import './crate.css';
 
 type RecordItem = Extract<CrateItem, { kind: 'record' }>;
 const FRONT = 4, BACK = 10; // sleeves kept in the DOM around the current one: 15
-const FAR_TABS = 6; // divider cards further back whose tabs still show
+const FAR_TABS = 3; // divider cards further back whose tabs still show
 const REST = { restDelta: 0.002, restSpeed: 0.02 };
+/** Filling the crate: records drop in from the back to the front, each a moment after the last. */
+const FALL = 0.4, STAGGER = 0.034, HEIGHT = 0.72;
+/** Blank sleeves falling into a crate look broken, so the first covers get this long to arrive before the crate fills. */
+const PATIENCE = 700;
 const GHOSTS = Array.from({ length: 9 }, (_, i) => i);
 
-type Node = { key: string; index: number; jitter: number; root: HTMLElement; shade: HTMLElement | null };
+type Node = { key: string; index: number; jitter: number; root: HTMLElement; shade: HTMLElement | null; passed: boolean; card: boolean };
 type Win = { base: number; fast: boolean };
+
+/** When Tab was last pressed. Arriving that way frames the record in front; flipping with the arrows does not need a frame. */
+let tabbed = -1e9;
+if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => { if (e.key === 'Tab') tabbed = performance.now(); }, true);
 
 const isRecord = (it: CrateItem | undefined): it is RecordItem => it?.kind === 'record';
 /** Nearest record at or after `from` in a direction. Divider cards are flipped past, never held up. */
@@ -40,6 +49,8 @@ const permute = (items: CrateItem[], order: string[] | null) => {
 class Rack {
   pos = motionValue(0);
   lift = motionValue(0); // 1 while a record is being moved to another place
+  /** Seconds since the crate began to fill. Infinity once everything has landed. */
+  drop = motionValue(Infinity);
   size = 300;
   nodes = new Map<string, Node>();
   held: string | null = null;
@@ -48,24 +59,32 @@ class Rack {
     const off = this.shift.get(n.key);
     let d = n.index + (off ? off.get() : 0) - this.pos.get(), up = 0;
     if (n.key === this.held) { up = this.lift.get(); d *= 1 - up; }
-    const p = pose(d, n.jitter);
+    const p = pose(d, n.jitter), since = this.drop.get();
     if (up) { p.y += 0.13 * up; p.z += 0.08 * up; }
+    if (since !== Infinity) {
+      const t = Math.min(1, Math.max(0, (since - STAGGER * Math.max(0, BACK - Math.max(0, d))) / FALL)), k = 1 - (1 - t) ** 3;
+      p.y += HEIGHT * (1 - k) - 0.035 * Math.sin(Math.PI * k) * (t > 0.6 ? 1 : 0); // sinks in a touch as it lands
+      p.roll += n.jitter * 5 * (1 - k);
+      p.opacity = Math.min(p.opacity, t * 5);
+    }
     n.root.style.transform = sleeveTransform(p, this.size);
-    n.root.style.opacity = p.opacity < 1 ? String(p.opacity) : '';
+    n.root.style.opacity = p.opacity < 1 ? p.opacity.toFixed(3) : '';
     n.root.style.visibility = p.opacity <= 0 ? 'hidden' : '';
-    if (n.shade) n.shade.style.opacity = p.shade.toFixed(3);
+    if (n.shade) n.shade.style.opacity = (n.card && d < 0 ? Math.min(0.9, p.shade * 2.3) : p.shade).toFixed(3); // pale card stock would glare at the front
+    const passed = d < -0.55; // a card that has been flipped lies face down: its tab says nothing any more
+    if (passed !== n.passed) { n.passed = passed; n.root.toggleAttribute('data-passed', passed); }
   }
   paint = () => { for (const n of this.nodes.values()) this.paintOne(n); };
 }
 
-export function VinylCrate({ items: given, index, onIndex, onPull, onSave, color, onReorder, loading = false, label, caption }: VinylCrateProps) {
+export function VinylCrate({ items: given, index, onIndex, onPull, onSave, color, onReorder, loading = false, label, caption, aside }: VinylCrateProps) {
   const calm = useCalm(), id = useId();
   const [order, setOrder] = useState<string[] | null>(null);
   const items = useMemo(() => permute(given, order), [given, order]);
   const [rack] = useState(() => new Rack());
   const [box, setBox] = useState<Fit | null>(null);
   const [win, setWin] = useState<Win>(() => ({ base: settleOn(given, index), fast: false }));
-  const stage = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null);
+  const crate = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null);
   const outId = useApp((s) => (s.open?.from ? s.open.card.id : null)); // this record is in my hands, not in the crate
 
   // The latest props for handlers that live as long as the component.
@@ -74,6 +93,24 @@ export function VinylCrate({ items: given, index, onIndex, onPull, onSave, color
   const target = useRef(win.base);
   const run = useRef<AnimationPlaybackControls | null>(null);
   const flick = useRef(false);
+
+  const fill = useRef<AnimationPlaybackControls | null>(null), fills = useRef(0), [filling, setFilling] = useState(false);
+  /** New records fall into the crate. Flipping can start at once: this only adds height. */
+  const dropIn = useCallback(() => {
+    fill.current?.stop();
+    const turn = ++fills.current, { items, calm } = live.current, at = target.current;
+    if (calm) { rack.drop.jump(Infinity); setFilling(false); return; }
+    rack.drop.jump(0); setFilling(true);
+    const start = () => {
+      if (turn !== fills.current) return;
+      fills.current++; setFilling(false);
+      const time = STAGGER * BACK + FALL;
+      fill.current = animate(0, time, { duration: time, ease: 'linear', onUpdate: (v) => rack.drop.set(v), onComplete: () => rack.drop.jump(Infinity) });
+    };
+    const covers = items.slice(at, at + 7).flatMap((it) => (isRecord(it) ? [it.card.thumb ?? it.card.cover] : [])).filter((s) => s !== null);
+    void Promise.allSettled(covers.map((src) => { const im = new Image(); im.src = src; return im.decode(); })).then(start);
+    setTimeout(start, PATIENCE);
+  }, [rack]);
 
   const report = useCallback((i: number) => { target.current = i; live.current.onIndex(i); }, []);
 
@@ -125,9 +162,10 @@ export function VinylCrate({ items: given, index, onIndex, onPull, onSave, color
       }),
       rack.pos.on('animationComplete', sync),
       rack.lift.on('change', rack.paint),
+      rack.drop.on('change', rack.paint),
     ];
     if (rack.pos.get() !== target.current) spinTo(target.current); // pick up again after a remount
-    return () => { offs.forEach((f) => f()); run.current?.stop(); };
+    return () => { offs.forEach((f) => f()); run.current?.stop(); fill.current?.stop(); fills.current++; };
   }, [rack, spinTo]);
 
   // Follow the props: a new index, more records arriving, or a different crate altogether.
@@ -136,7 +174,7 @@ export function VinylCrate({ items: given, index, onIndex, onPull, onSave, color
     const prev = was.current, keys = items.map((i) => i.key);
     was.current = { keys, index };
     if (!keys.length) { target.current = 0; rack.pos.jump(0); return; }
-    const enter = (at: number) => { const to = settleOn(items, at); rack.pos.jump(calm ? to : to - 1); setWin({ base: to, fast: false }); target.current = to; if (to !== index) onIndex(to); if (!calm) spinTo(to); };
+    const enter = (at: number) => { const to = settleOn(items, at); run.current?.stop(); flick.current = false; rack.pos.jump(to); setWin({ base: to, fast: false }); target.current = to; if (to !== index) onIndex(to); dropIn(); };
     if (!prev || !prev.keys.length) { enter(index); return; }
     const moved = keys.length !== prev.keys.length || keys.some((k, i) => k !== prev.keys[i]);
     const asked = index !== prev.index && index !== target.current;
@@ -153,13 +191,14 @@ export function VinylCrate({ items: given, index, onIndex, onPull, onSave, color
   }, [items, index]); // eslint-disable-line
 
   // ---------- Size ----------
+  const roomy = useRef(!!aside); roomy.current = !!aside;
   useLayoutEffect(() => {
     const el = stage.current!.parentElement!; // the whole crate: the stage itself depends on the result
-    const measure = () => { const f = fit(el.clientWidth, el.clientHeight); rack.size = f.size; setBox(f); };
+    const measure = () => { const f = fit(el.clientWidth, el.clientHeight, roomy.current); rack.size = f.size; setBox((b) => (b && (Object.keys(f) as (keyof Fit)[]).every((k) => b[k] === f[k]) ? b : f)); };
     measure();
     const ro = new ResizeObserver(measure); ro.observe(el);
     return () => ro.disconnect();
-  }, [rack]);
+  }, [rack, !!aside]); // eslint-disable-line
   useLayoutEffect(rack.paint, [box, rack]);
 
   // ---------- Reorder ----------
@@ -255,6 +294,26 @@ export function VinylCrate({ items: given, index, onIndex, onPull, onSave, color
     else go(i);
   };
 
+  // The crate turns a little toward the mouse. It eases on its own clock and stops asking for frames once it is there.
+  useEffect(() => {
+    const el = stage.current!.parentElement!;
+    if (calm || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    let raf = 0, last = 0, x = 0, y = 0, tx = 0, ty = 0;
+    const tick = (now: number) => {
+      const k = 1 - Math.exp(-Math.min(50, now - last) / 170); last = now;
+      x += (tx - x) * k; y += (ty - y) * k;
+      const done = Math.abs(tx - x) + Math.abs(ty - y) < 0.01;
+      if (done) { x = tx; y = ty; }
+      el.style.setProperty('--cy', `${x.toFixed(3)}deg`); el.style.setProperty('--cx', `${y.toFixed(3)}deg`);
+      raf = done ? 0 : requestAnimationFrame(tick);
+    };
+    const aim = (a: number, b: number) => { tx = a; ty = b; if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+    const move = (e: globalThis.PointerEvent) => { if (e.pointerType !== 'mouse') return; const r = el.getBoundingClientRect(); aim(((e.clientX - r.left) / r.width - 0.5) * 7, ((e.clientY - r.top) / r.height - 0.5) * -3.4); };
+    const leave = () => aim(0, 0);
+    el.addEventListener('pointermove', move, { passive: true }); el.addEventListener('pointerleave', leave);
+    return () => { cancelAnimationFrame(raf); el.removeEventListener('pointermove', move); el.removeEventListener('pointerleave', leave); el.style.removeProperty('--cx'); el.style.removeProperty('--cy'); };
+  }, [calm]);
+
   // Wheel: one notch is one sleeve. A trackpad scrubs, then the nearest sleeve settles.
   useEffect(() => {
     const el = stage.current!;
@@ -347,13 +406,15 @@ export function VinylCrate({ items: given, index, onIndex, onPull, onSave, color
   const currentText = current ? spoken(current, numbers[items.indexOf(current)], total) : '';
   useEffect(() => { const t = setTimeout(() => { if (document.activeElement !== list.current) say(loading ? 'Loading records' : currentText); }, 450); return () => clearTimeout(t); }, [currentText, loading]);
 
-  const s = box?.size ?? 0;
+  const s = box?.size ?? 0, plain = (e: { currentTarget: HTMLElement }) => { delete e.currentTarget.dataset.keys; };
   const vars = { '--edge': color ?? undefined, '--size': `${s}px`, '--ox': `${box?.x ?? 0}px`, '--oy': `${box?.y ?? 0}px`, '--side': `${box?.side ?? 0}px`, '--side-top': `${box?.sideTop ?? 0}px`, '--side-w': `${box?.sideWidth ?? 0}px`, '--below': `${box?.below ?? 0}px` } as CSSProperties;
   return (
-    <div className="crate" data-wide={box?.wide} data-tinted={!!color} style={vars} aria-busy={loading}>
+    <div ref={crate} className="crate" data-wide={box?.wide} data-tinted={!!color} style={vars} aria-busy={loading} onKeyDownCapture={plain} onPointerDownCapture={plain}>
+      <div className="crate-light"><Lamp src={current && !loading ? current.card.thumb ?? current.card.cover : null} resting={!win.fast} /></div>
       <div ref={stage} className="crate-stage" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClick={onClick}>
         {box && <Shell size={s} part="inside" />}
         <div ref={list} className="crate-list" role="listbox" tabIndex={0} aria-label={label} aria-activedescendant={current && !loading ? `${id}-${current.key}` : undefined} onKeyDown={onKeyDown}
+          onFocus={() => { if (performance.now() - tabbed < 120) crate.current!.dataset.keys = ''; }} onBlur={() => { delete crate.current!.dataset.keys; }}
           aria-keyshortcuts={`ArrowLeft ArrowRight Enter PageUp PageDown${onReorder ? ' Alt+ArrowLeft Alt+ArrowRight' : ''}`}>
           {box && shown.map((i) => {
             const it = items[i], near = Math.abs(i - win.base) <= 3;
@@ -362,7 +423,7 @@ export function VinylCrate({ items: given, index, onIndex, onPull, onSave, color
                   id={`${id}-${it.key}`} number={numbers[i]} total={total} />
               : <DividerCard key={it.key} item={it} index={i} z={items.length - i} register={register} left={tabs.tab.get(i)?.left ?? 0} width={tabs.tab.get(i)?.width ?? 0.3} />;
           })}
-          {box && loading && GHOSTS.map((i) => <Ghost key={i} at={i} size={s} />)}
+          {box && (loading || filling) && GHOSTS.map((i) => <Ghost key={i} at={i} size={s} />)}
         </div>
         {box && <Shell size={s} part="front" />}
         {box && sections && !loading && <FrontLabel size={s} item={sections} onBack={() => section(-1)} />}
@@ -377,13 +438,14 @@ export function VinylCrate({ items: given, index, onIndex, onPull, onSave, color
             <span className="crate-count">{count(numbers[items.indexOf(current)])} of {count(total)}</span>
           </div>
         </>}
+        {!loading && !current && aside}
       </div>
       <div className="sr" role="status" aria-live="polite">{said}</div>
     </div>
   );
 }
 
-const spoken = (it: RecordItem, n: number, total: number) => `${it.card.title} by ${it.card.artist}${it.sub ? `, ${it.sub}` : ''}${it.card.year ? `, ${it.card.year}` : ''}${it.card.country ? `, released in ${it.card.country}` : ''}. ${n} of ${total}`;
+const spoken = (it: RecordItem, n: number, total: number) => `${it.card.title} by ${it.card.artist}${it.sub ? `, ${it.sub}` : ''}${it.card.year ? `, ${it.card.year}` : ''}${it.card.country && it.card.country !== 'Unknown' ? `, released in ${it.card.country}` : ''}. ${n} of ${total}`;
 
 /** Sleeves per second over the last moments of a drag. Zero when the hand had already stopped. */
 function throwSpeed(trail: { t: number; p: number }[], now: number): number {
@@ -407,21 +469,22 @@ const TOP = topEdge(pose(40)) - 0.13; // highest thing: the tab of the last divi
 const HELD = topEdge(pose(0));
 const BOARD = project(0, CRATE.height, CRATE.front).y;
 const HALF = project(CRATE.width / 2, CRATE.height, CRATE.front).x;
-function fit(w: number, h: number): Fit {
+/** `roomy`: there are words instead of a caption, so a phone gives them more height. */
+function fit(w: number, h: number, roomy: boolean): Fit {
   const wide = w >= 720 && w > h * 1.05;
-  const below = wide ? 0 : Math.min(212, h * 0.36);
-  const face = h < 520 ? 0.19 : 0.24; // how much of the front board shows
-  const room = h - below, gap = wide ? Math.min(72, w * 0.05) : 0, sideWidth = wide ? Math.min(400, Math.max(240, w * 0.29)) : w;
-  const size = Math.max(90, Math.min(460, (room - 8) / (BOARD + face - TOP), wide ? (w - sideWidth - gap * 3) / (HALF * 2) : (w - 12) / (HALF * 2)));
+  const below = wide ? 0 : roomy ? Math.min(330, h * 0.56) : Math.min(172, h * 0.33);
+  const face = wide ? 0.2 : 0.23; // how much of the front board shows
+  const room = h - below, gap = wide ? Math.min(84, w * 0.05) : 0, sideWidth = wide ? Math.min(440, Math.max(240, w * 0.31)) : w;
+  const size = Math.max(90, Math.min(640, (room - 10) / (BOARD + face - TOP), wide ? (w - sideWidth - gap * 2.4) / (HALF * 2) : (w - 12) / (HALF * 2)));
   const x = wide ? (w - (HALF * 2 * size + gap + sideWidth)) / 2 + HALF * size : w / 2;
   const y = room - (BOARD + face) * size;
-  return { size: Math.round(size), x, y, wide, side: x + HALF * size + gap, sideTop: Math.max(0, Math.min(y + HELD * size, h - 400)), sideWidth, below };
+  return { size: Math.round(size), x: Math.round(x), y: Math.round(y), wide, side: Math.round(x + HALF * size + gap), sideTop: Math.round(Math.max(24, y + HELD * size)), sideWidth: Math.round(sideWidth), below: Math.round(below) };
 }
 
 /** Tabs step left to right across the cards, like a filing drawer, so neighbours never cover each other. */
 function tabLayout(items: CrateItem[], size: number) {
   const starts: number[] = [], widths: number[] = [], font = Math.min(21, Math.max(13, size * 0.054));
-  items.forEach((it, i) => { if (it.kind === 'divider') { starts.push(i); widths.push(Math.min(0.62, (it.label.length * font * 0.7 + 22) / size)); } });
+  items.forEach((it, i) => { if (it.kind === 'divider') { starts.push(i); widths.push(Math.min(0.62, (it.label.length * font * 0.78 + 26) / size)); } });
   const tab = new Map<number, { left: number; width: number }>();
   let next = 0.02;
   starts.forEach((i, n) => { if (next + widths[n] > 0.98) next = 0.02; tab.set(i, { left: next, width: widths[n] }); next += widths[n] + 0.015; });
@@ -433,7 +496,7 @@ type Placed = { index: number; z: number; register: (n: Node | null, key: string
 function usePlaced(key: string, { index, register }: Placed) {
   const root = useRef<HTMLDivElement>(null), shade = useRef<HTMLSpanElement>(null), node = useRef<Node | null>(null);
   useLayoutEffect(() => {
-    node.current = { key, index, jitter: ((hash(key) % 1000) / 500) - 1, root: root.current!, shade: shade.current };
+    node.current = { key, index, jitter: ((hash(key) % 1000) / 500) - 1, root: root.current!, shade: shade.current, passed: root.current!.hasAttribute('data-passed'), card: key.startsWith('d:') || key.startsWith('label:') };
     register(node.current, key);
   }, [key, index, register]);
   useLayoutEffect(() => () => register(null, key), [key, register]);
@@ -447,6 +510,7 @@ const Sleeve = memo(function Sleeve({ item, full, current, out, id, number, tota
     <div className="crate-peek" data-out={out}>
       <SleeveArt card={item.card} size={full ? 'full' : 'thumb'} priority={current} />
       <span className="crate-paper" />
+      <PriceSticker rarity={item.card.rarity} className="crate-price" />
       <span ref={shade} className="crate-shade" />
     </div>
   </div>;
@@ -510,10 +574,10 @@ function DefaultCaption({ item }: { item: RecordItem }): ReactNode {
       <h3 dir="auto" title={c.title}>{c.title}</h3>
       {item.sub && <p className="crate-sub" dir="auto">{item.sub}</p>}
       <p className="crate-artist" dir="auto" title={c.artist}>{c.artist}</p>
-      <p className="crate-origin">{c.year ?? 'Year unknown'}<span>{c.country ? `Released in ${c.country}` : 'Release country unknown'}</span></p>
+      <p className="crate-origin">{c.year ?? 'Year unknown'}<span>{releasedIn(c.country)}</span></p>
       {facts.map((f) => <p key={f} className="crate-fact" dir="auto" title={f}>{f}</p>)}
     </div>
-    <div className="crate-rarity"><RaritySticker rarity={c.rarity} /><p>{c.rarity.label}{c.rarity.want !== null && <span>{count(c.rarity.want)} want it</span>}</p></div>
+    <RarityLine rarity={c.rarity} />
   </>;
 }
 const CaptionGhost = () => <div className="crate-caption crate-caption-ghost" aria-hidden><i style={{ width: '88%' }} /><i style={{ width: '54%' }} /><i style={{ width: '66%' }} /></div>;

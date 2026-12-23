@@ -10,7 +10,6 @@ import { useApp } from '@/state/app';
 import { Button, Icon, IconButton } from '@/ui';
 import { CLEAR, DecadeOptions, GenreOptions, ModeOptions, RaritySlider, setFilters } from './controls';
 import { Popover } from './Popover';
-import { StylePicker } from './StylePicker';
 import { activeCount, modeWords, RARITY_MID, rarityWords } from './words';
 import './filters.css';
 
@@ -26,9 +25,6 @@ function Inline() {
   return (
     <div className="flt" role="group" aria-label="Filters">
       <Popover label="Genre" text={f.genre ?? 'Any genre'} set={f.genre !== null} onClear={() => setFilters({ genre: null })} wide>{(close) => <GenreOptions onDone={close} />}</Popover>
-      <Popover label="Style" text={f.style ?? 'Any style'} set={f.style !== null} onClear={() => setFilters({ style: null })}>
-        {(close) => <StylePicker autoFocus genre={f.genre} value={f.style} onPick={(style) => { if (style !== f.style) setFilters({ style }); close(); }} />}
-      </Popover>
       <Popover keep label="Decade" text={decadeName(f.decade)} set={f.decade !== null} onClear={() => setFilters({ decade: null })}>{(close) => <DecadeOptions onDone={close} />}</Popover>
       <Popover label="Where the music is from" text={modeWords(f.mode)} set={f.mode !== 'released'} onClear={() => setFilters({ mode: 'released' })}>{(close) => <ModeOptions onDone={close} />}</Popover>
       <Popover label="Rarity" text={rarityWords(f.rarity)} set={f.rarity !== RARITY_MID} onClear={() => setFilters({ rarity: RARITY_MID })}>{() => <RaritySlider />}</Popover>
@@ -62,7 +58,6 @@ function Sheet() {
         <div className="flt-sheet-body">
           <section><h3>Decade</h3><DecadeOptions columns={4} /></section>
           <section><h3>Genre</h3><GenreOptions /></section>
-          <section><h3>Style{f.style && <span>{f.style}</span>}</h3><StylePicker key={f.genre} genre={f.genre} value={f.style} onPick={(style) => { if (style !== f.style) setFilters({ style }); }} /></section>
           <section><h3>Where the music is from</h3><ModeOptions /></section>
           <section><h3>Rarity</h3><RaritySlider /></section>
         </div>

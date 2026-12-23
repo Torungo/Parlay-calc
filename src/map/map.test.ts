@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { byId, COUNTRIES } from '@shared/countries';
-import { buildWorld, WORLD_W, type CountriesTopology } from './geometry';
+import { buildWorld, type CountriesTopology } from './build';
+import { WORLD_W } from './geometry';
+import { heat, heatColor, type Palette } from './heat';
 import { clickPoint, hitTest, REACH, viewToClick } from './hit';
 import { clamp, flight, frame, home, maxK, toScreen, toWorld, type Size } from './view';
 
@@ -74,4 +76,17 @@ describe('flying', () => {
     const far = clamp({ x: 9e9, y: -9e9, k: 5 }, desk, world);
     expect(far.x).toBeLessThanOrEqual(WORLD_W); expect(far.y).toBeGreaterThan(-200);
   });
+});
+
+describe('the glow', () => {
+  const palette = { blank: [10, 10, 10], ramp: [[33, 31, 29], [59, 32, 24], [107, 42, 19], [184, 71, 26], [255, 106, 44], [255, 190, 150]] } as unknown as Palette;
+  it('gets brighter with every step up in records', () => {
+    let last = -1;
+    for (const n of [0, 1, 12, 150, 1_700, 13_000, 90_000, 400_000, 1_000_000, 4_000_000]) {
+      const [r, g, b] = heatColor(palette, n, 4_000_000), light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      expect(light, String(n)).toBeGreaterThan(last); last = light;
+    }
+    expect(heat(4_000_000, 4_000_000)).toBe(1);
+  });
+  it('keeps "not counted" apart from "none"', () => expect(heatColor(palette, null, 200)).not.toEqual(heatColor(palette, 0, 200)));
 });

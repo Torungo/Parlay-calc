@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { api } from '@shared/api';
+import { api } from '@/engine/api';
 import { useApp } from '@/state/app';
 
 const EVERY = 4000;
@@ -7,11 +7,11 @@ const AFTER_ERROR = 12_000;
 
 /**
  * Fills the map: asks for the counts of the current filters every 4 s until all countries are done.
- * Runs only while the map can be seen, so the background queue on the server rests while I dig.
+ * Runs only while the map can be seen, so the background queue rests while I dig.
  */
 export function useCounts(active: boolean): void {
-  const { genre, style, decade, mode } = useApp((s) => s.filters); // rarity does not change how many records exist
-  useEffect(() => { useApp.setState({ counts: null }); }, [genre, style, decade, mode]);
+  const { genre, decade, mode } = useApp((s) => s.filters); // rarity does not change how many records exist
+  useEffect(() => { useApp.setState({ counts: null }); }, [genre, decade, mode]);
   useEffect(() => {
     if (!active) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -23,7 +23,7 @@ export function useCounts(active: boolean): void {
       ctl?.abort();
       const mine = (ctl = new AbortController());
       try {
-        const counts = await api.counts(useApp.getState().filters, mine.signal);
+        const counts = await api.counts(useApp.getState().filters);
         if (mine.signal.aborted) return;
         useApp.setState({ counts });
         complete = counts.done >= counts.total;
@@ -36,5 +36,5 @@ export function useCounts(active: boolean): void {
     document.addEventListener('visibilitychange', seen);
     void ask();
     return () => { document.removeEventListener('visibilitychange', seen); clearTimeout(timer); ctl?.abort(); };
-  }, [active, genre, style, decade, mode]);
+  }, [active, genre, decade, mode]);
 }
