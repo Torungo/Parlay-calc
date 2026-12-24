@@ -10,6 +10,7 @@ export type Line = {
   /** Which of the given texts this line belongs to. */ part: number;
   size: number; wdth: number; shift: number;
   /** More than 1 when a short word has to be wider than the widest letters. */ pull: number;
+  /** How much of the width the letters take. Less than 1 for a name of one or two letters: grooves fill the rest of its line. */ share: number;
   /** Baseline in px, counted from the baseline of the last line, so always 0 or less. */ y: number;
   /** How far the ink reaches above and below the baseline, px. */ up: number; down: number;
 };
@@ -66,8 +67,8 @@ function lengthOf(text: string): number {
   return n;
 }
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
-/** Where a text may be broken: after spaces, and in Japanese or Chinese between words. */
-const pieces = (text: string): string[] => text.split(/(?<=\s)/).flatMap((w) => (w.length > 7 && CJK.test(w) && typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(w)].map((s) => s.segment) : [w]));
+/** Where a text may be broken: after spaces, but no line starts with a slash, and in Japanese or Chinese between words. */
+const pieces = (text: string): string[] => text.split(/(?<=\s)(?!\/)/).flatMap((w) => (w.length > 7 && CJK.test(w) && typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(w)].map((s) => s.segment) : [w]));
 /** Breaks a text into `n` lines that are as equal as they can be, rather after a slash or a comma than elsewhere. null = it has not enough words. */
 export function breakUp(text: string, n: number, long: (s: string) => number = (s) => s.length): string[] | null {
   if (n === 1) return [text];
@@ -90,20 +91,20 @@ type Piece = { text: string; part: number };
 const EVEN = 0.75;
 const gapOf = (width: number): number => width * 0.017;
 /** The font size a line gets at the scale `k`, given what is usual among its neighbours. */
-const sizeOf = (s: Shape, width: number, mean: number, k: number): number => Math.min(s.sizes[2] * width, Math.max((s.sizes[0] * width) / PULL, k * (s.sizes[1] * width) ** EVEN * mean ** (1 - EVEN)));
+const sizeOf = (s: Shape, width: number, mean: number, k: number, limit = Infinity): number => { const least = (s.sizes[0] * width) / PULL; return Math.min(limit, s.sizes[2] * width, Math.max(least > limit ? 0 : least, k * (s.sizes[1] * width) ** EVEN * mean ** (1 - EVEN))); };
 function place(texts: Piece[], width: number, sizes: number[], gap: number): Block {
   let y = 0; const all = texts.map((t) => shapeOf(t.text));
   const lines = texts.map((t, i): Line => {
-    const f = fit(t.text, width, { min: sizes[i], max: sizes[i] }), need = Math.max(1, (all[i].sizes[0] * width) / f.size), pull = need > PULL * 1.01 ? 1 : need; y += i ? pitch(all[i - 1], sizes[i - 1], all[i], sizes[i], gap) : 0;
-    return { ...t, size: f.size, wdth: f.wdth, shift: f.shift * pull, pull, y, up: all[i].top * f.size, down: all[i].bottom * f.size };
+    const f = fit(t.text, width, { min: sizes[i], max: sizes[i] }), need = Math.max(1, (all[i].sizes[0] * width) / f.size), short = need > PULL * 1.01, pull = short ? 1 : need; y += i ? pitch(all[i - 1], sizes[i - 1], all[i], sizes[i], gap) : 0;
+    return { ...t, size: f.size, wdth: f.wdth, shift: f.shift * pull, pull, share: short ? 1 / need : 1, y, up: all[i].top * f.size, down: all[i].bottom * f.size };
   });
   for (const l of lines) l.y -= y;
   return { lines, height: lines.length ? y + lines[0].up : 0 };
 }
 function stack(texts: Piece[], width: number, height: number, loud: readonly number[]): Block {
-  const all = texts.map((t) => shapeOf(t.text)), mean = Math.exp(all.reduce((n, s) => n + Math.log(s.sizes[1] * width), 0) / all.length), gap = gapOf(width), v = texts.map((t) => loud[t.part] ?? 1);
+  const all = texts.map((t) => shapeOf(t.text)), limit = height * 0.66, mean = Math.exp(all.reduce((n, s) => n + Math.log(Math.min(limit * 1.5, s.sizes[1] * width)), 0) / all.length), gap = gapOf(width), v = texts.map((t) => loud[t.part] ?? 1);
   // A quiet line never gets taller than the loud ones, however short it is.
-  const sizes = (k: number): number[] => { const s = all.map((x, i) => sizeOf(x, width, mean, k * v[i])), top = Math.max(0, ...s.filter((_, i) => v[i] >= 1)) || Infinity; return s.map((x, i) => (v[i] < 1 ? Math.max((all[i].sizes[0] * width) / PULL, Math.min(x, top * 0.84)) : x)); };
+  const sizes = (k: number): number[] => { const s = all.map((x, i) => sizeOf(x, width, mean, k * v[i], limit)), top = Math.max(0, ...s.filter((_, i) => v[i] >= 1)) || Infinity; return s.map((x, i) => (v[i] < 1 ? Math.max(Math.min(x, (all[i].sizes[0] * width) / PULL), Math.min(x, top * 0.84)) : x)); };
   const tall = (s: number[], g: number): number => all.reduce((y, x, i) => y + (i ? pitch(all[i - 1], s[i - 1], x, s[i], g) : x.top * s[0]), 0);
   let lo = 0.2, hi = 3; for (let n = 0; n < 13; n++) { const k = (lo + hi) / 2; if (tall(sizes(k), gap) > height) hi = k; else lo = k; }
   const s = sizes(lo), over = height - tall(s, gap); // what is left over goes between the lines, up to a point
