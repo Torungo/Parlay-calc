@@ -1,21 +1,115 @@
 package main
 
 import (
+	"maps"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
 )
 
-const one = `<release id="1234567" status="Accepted"><images><image type="primary" uri="" uri150="" width="600" height="590"/></images><artists><artist><id>77</id><name>Silvertones (4)</name><anv>Los Silvertones</anv><join>Y</join><role></role><tracks></tracks></artist><artist><id>78</id><name>Carlos Martinez</name><anv></anv><join></join></artist></artists><title>Carmen / Old &quot;Buzzard&quot;  &amp; Co.</title><labels><label name="Loyola Records &amp; Tapes" catno="LYS-101 &gt; B" id="5"/><label name="Other" catno="x" id="6"/></labels><extraartists><artist><id>9</id><name>Nobody</name><role>Producer</role><title>Wrong</title></artist></extraartists><formats><format name="Vinyl" qty="1" text="small &lt;hole&gt;"><descriptions><description>7"</description><description>45 RPM</description><description>Single</description></descriptions></format></formats><genres><genre>Funk / Soul</genre><genre>Latin</genre></genres><styles><style>Funk</style><style>Guaguanc&#243;</style></styles><country>Panama</country><released>1971-00-00</released><notes>A &lt;release id="3"&gt; in a note &lt;/release&gt;</notes><data_quality>Needs Vote</data_quality><master_id is_main_release="true">99</master_id><tracklist><track><position>A</position><title>Carmen</title><duration>2:41</duration><extraartists><artist><id>4</id><name>X</name></artist></extraartists></track><track><position></position><title>Side B</title><duration></duration></track><track><position>B</position><title>Old | Buzzard</title><duration></duration></track><track><position></position><title>Medley</title><duration></duration><sub_tracks><track><position>C1</position><title>Inner</title><duration>1:00</duration></track></sub_tracks></track></tracklist><identifiers><identifier type="Matrix / Runout" description="a > b" value="LYS 101"/></identifiers><videos><video src="https://www.youtube.com/watch?v=abcDEF-_123" duration="161" embed="true"><title>Los Silvertones - Carmen</title><description>Panama funk &amp; more</description></video><video src="https://www.youtube.com/watch?v=zzzzzzzzzzz" duration="1" embed="false"><title>No</title><description></description></video><video src="https://youtu.be/QQQQQQQQQQQ?t=3" duration="1" embed="true"><title/><description/></video></videos><companies><company><id>1</id><name>Fab</name></company></companies></release>`
+// line writes one row the way the table has it: quotes twice, lists as JSON.
+func line(cells map[string]string) string {
+	o := make([]string, len(needed)+1)
+	for i, n := range needed {
+		if v := cells[n]; strings.ContainsAny(v, "\",\n") {
+			o[i] = `"` + strings.ReplaceAll(v, `"`, `""`) + `"`
+		} else {
+			o[i] = v
+		}
+	}
+	o[len(needed)] = "\"a note, with \"\"quotes\"\"\nand a second line\""
+	return strings.Join(o, ",") + "\n"
+}
+
+var columns, _ = header([]byte(strings.Join(needed, ",") + ",releases_release_notes\n"))
+var one = map[string]string{
+	"releases_release_id": "1234567", "releases_release_master_id": "99", "releases_release_master_id_is_main_release": "true", "releases_release_title": `Carmen / Old "Buzzard"  & Co.`, "releases_release_country": "Panama", "releases_release_released": "1971-00-00",
+	"artists_artist_id": `["77", "78"]`, "artists_artist_name": `["Silvertones (4)", "Carlos Mart\u00ednez"]`, "artists_artist_anv": "Los Silvertones", "artists_artist_join": "Y", "release_labels_label_name": `["Loyola Records & Tapes", "Other"]`, "release_labels_label_catno": `["LYS-101, B", "x"]`,
+	"release_formats_format_name": "Vinyl", "format_descriptions_description": `["7\"", "45 RPM", "Single"]`, "release_genres_genre": `["Funk / Soul", "Latin"]`, "release_styles_style": `["Funk", "Guaguanc\u00f3"]`,
+	"tracklist_track_position": `["A", "B"]`, "tracklist_track_title": `["Carmen", "Old | Buzzard"]`, "tracklist_track_duration": "2:41", "release_videos_video_src": `["https://www.youtube.com/watch?v=abcDEF-_123", "https://www.youtube.com/watch?v=zzzzzzzzzzz", "https://youtu.be/QQQQQQQQQQQ?t=3"]`, "release_videos_video_embed": `["true", "false", "true"]`, "videos_video_title": `["Los Silvertones - Carmen", "No", "Side B"]`,
+}
+
+func read(cells map[string]string) (r Release) {
+	each([]byte(line(cells)), func(row [][]byte) { r = columns.parse(row, true) })
+	return
+}
 
 func TestParse(t *testing.T) {
-	r := parse([]byte(one), true)
 	want := Release{
-		ID: 1234567, Master: 99, Main: true, Artists: []Credit{{77, "Los Silvertones", "Y"}, {78, "Carlos Martinez", ""}}, Title: `Carmen / Old "Buzzard" & Co.`, Country: "Panama", Year: 1971,
-		Label: "Loyola Records & Tapes", Catno: "LYS-101 > B", Media: []string{"Vinyl"}, Desc: []string{`7"`, "45 RPM", "Single"}, Genres: []string{"Funk / Soul", "Latin"}, Styles: []string{"Funk", "Guaguancó"},
-		Tracks: []string{"A|Carmen|2:41", "B|Old / Buzzard|", "|Medley|"}, Videos: []Video{{"abcDEF-_123", "Los Silvertones - Carmen"}, {"QQQQQQQQQQQ", ""}},
+		ID: 1234567, Master: 99, Main: true, Artists: []Credit{{77, "Silvertones", "Y"}, {78, "Carlos Martínez", ""}}, Title: `Carmen / Old "Buzzard" & Co.`, Country: "Panama", Year: 1971,
+		Label: "Loyola Records & Tapes", Catno: "LYS-101, B", Media: []string{"Vinyl"}, Desc: []string{`7"`, "45 RPM", "Single"}, Genres: []string{"Funk / Soul", "Latin"}, Styles: []string{"Funk", "Guaguancó"},
+		Tracks: []string{"A|Carmen|", "B|Old / Buzzard|"}, Videos: []Video{{"abcDEF-_123", "Los Silvertones - Carmen"}, {"QQQQQQQQQQQ", "Side B"}},
 	}
-	if !reflect.DeepEqual(r, want) {
+	if r := read(one); !reflect.DeepEqual(r, want) {
 		t.Fatalf("got  %+v\nwant %+v", r, want)
+	}
+}
+
+func TestTable(t *testing.T) {
+	n := 0
+	each([]byte("a,\"b, \"\"c\"\"\n\",\r\n,,\"\"\nlast,1,2"), func(row [][]byte) {
+		n++
+		if len(row) != 3 {
+			t.Errorf("row %d has %d cells", n, len(row))
+		}
+		if n == 1 && plain(row[1]) != "b, \"c\"\n" {
+			t.Errorf("%q", plain(row[1]))
+		}
+	})
+	if n != 3 {
+		t.Errorf("%d rows", n)
+	}
+	if _, missing := header([]byte("id,title\n")); missing == "" {
+		t.Error("takes any table")
+	}
+	// The file is cut into pieces for all cores. No row may be lost or cut, wherever the line breaks in the notes are.
+	path := filepath.Join(t.TempDir(), "x.csv")
+	var b strings.Builder
+	b.WriteString(strings.Join(needed, ",") + ",releases_release_notes\n")
+	sum := 0
+	for i := 1; b.Len() < 40<<20; i++ {
+		c := maps.Clone(one)
+		c["releases_release_id"] = strconv.Itoa(i)
+		b.WriteString(line(c))
+		sum += i
+	}
+	os.WriteFile(path, []byte(b.String()), 0o600)
+	var mu sync.Mutex
+	batches(path, func(c table, b []byte) {
+		s := 0
+		each(b, func(row [][]byte) {
+			r := c.parse(row, false)
+			if r.Country != "Panama" || len(row) != len(needed)+1 {
+				t.Errorf("a broken row: %+v", r)
+			}
+			s += int(r.ID)
+		})
+		mu.Lock()
+		sum -= s
+		mu.Unlock()
+	})
+	if sum != 0 {
+		t.Errorf("rows are missing or there twice: %d", sum)
+	}
+}
+
+func TestArtists(t *testing.T) {
+	for want, x := range map[string][3]string{ // names, variations, words between
+		"Josh Wink":     {`["Josh Wink", "Johannes Heil", "Heiko Laux", "Sylk 130"]`, `["K.A.B.", "Merio"]`, `["&", "Presents"]`}, // a mix: the others are on its songs
+		"St Germain":    {"St. Germain", "St Germain", ""},
+		"A, B & C":      {`["A", "B", "C"]`, "", `[",", "&"]`},
+		"[Unknown] (X)": {"[Unknown] (X)", "", ""},
+		"A":             {`["A", "B"]`, "", ""},
+	} {
+		c := maps.Clone(one)
+		c["artists_artist_name"], c["artists_artist_anv"], c["artists_artist_join"], c["artists_artist_id"] = x[0], x[1], x[2], "1"
+		if s, _ := credit(read(c).Artists); s != want {
+			t.Errorf("%q, want %q", s, want)
+		}
 	}
 }
 
@@ -59,7 +153,7 @@ func TestHome(t *testing.T) {
 func TestCandidate(t *testing.T) {
 	f := &facts{masters: map[uint32]*master{99: {n: 4, first: 1971, last: 2009}, 50: {n: 2, first: 1980, last: 1980, video: [2]Video{{"otherPress0", "x"}}}}, homes: map[uint32]*home{7: {c: [3]uint16{1, 0}, n: [3]uint16{9, 1}}}, names: []string{"Panama", "US"}, numbers: map[string]uint16{"Panama": 0, "US": 1}}
 	base := func(g func(r *Release)) Release {
-		r := parse([]byte(one), true)
+		r := read(one)
 		g(&r)
 		return r
 	}

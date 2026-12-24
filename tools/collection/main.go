@@ -1,6 +1,6 @@
-// Reads Discogs' public data file (all releases, CC0) and keeps the records that could go into the collection.
+// Reads Discogs' whole catalog (all releases, public domain, as a table) and keeps the records that could go into the collection.
 //
-//	go run . <releases.xml.gz> <output folder>
+//	go run . <releases.csv or a zip with it> <output folder>
 //
 // It goes through the file twice. First it learns what has to be known about the whole: how many versions a record has, where an artist is
 // from (the country most of their own records come from), and videos that hang on another pressing. Then it takes the vinyl and shellac that
@@ -25,19 +25,11 @@ import (
 	"time"
 )
 
-// batches cuts the unpacked file into pieces of whole releases and hands them to every core.
-func batches(path string, work func(b []byte)) (bytesRead int64) {
+// batches cuts the unpacked table into pieces of whole lines and hands them to every core.
+func batches(path string, work func(t table, b []byte)) (bytesRead int64) {
 	var in io.Reader
-	if strings.HasSuffix(path, ".gz") {
-		tool, args := "gzip", []string{"-dc", path}
-		for _, t := range [][]string{{"rapidgzip", "-dc", path}, {"igzip", "-dc", path}, {"pigz", "-dc", path}} {
-			if _, err := exec.LookPath(t[0]); err == nil {
-				tool, args = t[0], t[1:]
-				break
-			}
-		}
-		log.Println("unpacking with", tool)
-		c := exec.Command(tool, args...)
+	if strings.HasSuffix(path, ".zip") {
+		c := exec.Command("unzip", "-p", path)
 		c.Stderr = os.Stderr
 		out, err := c.StdoutPipe()
 		check(err)
@@ -51,6 +43,13 @@ func batches(path string, work func(b []byte)) (bytesRead int64) {
 		in = f
 	}
 	const size = 8 << 20
+	r := bufio.NewReaderSize(in, 4<<20)
+	line, err := r.ReadBytes('\n')
+	check(err)
+	columns, missing := header(line)
+	if missing != "" {
+		log.Fatalf("this is not the table I know, there is no column %s in: %s", missing, line)
+	}
 	pool := sync.Pool{New: func() any { b := make([]byte, 0, size+4<<20); return &b }}
 	ch := make(chan *[]byte, runtime.NumCPU()*2)
 	var wg sync.WaitGroup
@@ -59,20 +58,17 @@ func batches(path string, work func(b []byte)) (bytesRead int64) {
 		go func() {
 			defer wg.Done()
 			for b := range ch {
-				work(*b)
-				*b = (*b)[:0]
+				work(columns, *b)
 				pool.Put(b)
 			}
 		}()
 	}
-	end := []byte("</release>")
-	rest := make([]byte, 0, 4<<20)
-	r := bufio.NewReaderSize(in, 1<<20)
+	rest := make([]byte, 0, 4<<20) // starts at the start of a line
 	start, next := time.Now(), time.Now().Add(30*time.Second)
 	for done := false; !done; {
 		b := pool.Get().(*[]byte)
 		*b = append((*b)[:0], rest...)
-		for len(*b) < size {
+		for want := len(rest) + size; len(*b) < want && !done; {
 			if cap(*b)-len(*b) < 1<<20 {
 				*b = append(*b, make([]byte, 1<<20)...)[:len(*b)]
 			}
@@ -81,20 +77,34 @@ func batches(path string, work func(b []byte)) (bytesRead int64) {
 			bytesRead += int64(n)
 			if err == io.EOF {
 				done = true
-				break
+			} else {
+				check(err)
 			}
-			check(err)
 		}
-		j := bytes.LastIndex(*b, end)
-		if j < 0 {
-			rest = append(rest[:0], *b...)
-			if len(rest) > 64<<20 {
-				log.Fatal("no end of a release in 64 MB, this is not the file I know")
+		cut := len(*b)
+		if !done { // the last line break that is not inside quotes: there is an even number of quotes before it
+			inside := bytes.Count(*b, []byte{'"'})%2 == 1
+			for end := len(*b); ; {
+				j := bytes.LastIndexByte((*b)[:end], '\n')
+				if j < 0 {
+					cut = 0
+					break
+				}
+				if bytes.Count((*b)[j:end], []byte{'"'})%2 == 1 {
+					inside = !inside
+				}
+				if !inside {
+					cut = j + 1
+					break
+				}
+				end = j
 			}
-			continue
 		}
-		rest = append(rest[:0], (*b)[j+len(end):]...)
-		*b = (*b)[:j+len(end)]
+		rest = append(rest[:0], (*b)[cut:]...)
+		if len(rest) > 256<<20 {
+			log.Fatal("a line longer than 256 MB, this is not the table I know")
+		}
+		*b = (*b)[:cut]
 		ch <- b
 		if time.Now().After(next) {
 			next = time.Now().Add(30 * time.Second)
@@ -104,22 +114,6 @@ func batches(path string, work func(b []byte)) (bytesRead int64) {
 	close(ch)
 	wg.Wait()
 	return
-}
-
-func each(b []byte, f func(r []byte)) {
-	for {
-		i := bytes.Index(b, []byte("<release "))
-		if i < 0 {
-			return
-		}
-		b = b[i:]
-		j := bytes.Index(b, []byte("</release>"))
-		if j < 0 {
-			return
-		}
-		f(b[:j+10])
-		b = b[j+10:]
-	}
 }
 
 func check(err error) {
@@ -255,10 +249,10 @@ func learn(path string) *facts {
 			}
 		}
 	}()
-	n := batches(path, func(b []byte) {
+	n := batches(path, func(c table, b []byte) {
 		var l []fact
-		each(b, func(r []byte) {
-			x := parse(r, false)
+		each(b, func(row [][]byte) {
+			x := c.parse(row, false)
 			t := fact{master: x.Master, own: x.Master == 0 || x.Main, country: f.country(x.Country), year: x.Year}
 			if len(x.Media) > 0 {
 				t.medium = x.Media[0]
@@ -270,7 +264,6 @@ func learn(path string) *facts {
 			}
 			for i, v := range x.Videos {
 				if i < 2 {
-					v.Title = strings.Clone(v.Title)
 					t.videos = append(t.videos, v)
 				}
 			}
@@ -362,14 +355,14 @@ func pick(path string, f *facts, dir string) {
 			}
 		}
 	}()
-	batches(path, func(b []byte) {
+	batches(path, func(t table, b []byte) {
 		var l []*Candidate
 		no := map[string]int{}
-		each(b, func(r []byte) {
-			if !bytes.Contains(r, []byte(`name="Vinyl"`)) && !bytes.Contains(r, []byte(`name="Shellac"`)) {
+		each(b, func(row [][]byte) {
+			if m := t.raw(row, "release_formats_format_name"); !bytes.Contains(m, []byte("Vinyl")) && !bytes.Contains(m, []byte("Shellac")) {
 				return
 			}
-			c, reason := candidate(parse(r, true), f)
+			c, reason := candidate(t.parse(row, true), f)
 			if c == nil {
 				no[reason]++
 				return
@@ -446,7 +439,7 @@ func top(m map[string]int, n int) map[string]int {
 func main() {
 	log.SetFlags(log.Ltime)
 	if len(os.Args) != 3 {
-		log.Fatal("usage: collection <releases.xml.gz> <output folder>")
+		log.Fatal("usage: collection <releases.csv or .zip> <output folder>")
 	}
 	f := learn(os.Args[1])
 	pick(os.Args[1], f, os.Args[2])

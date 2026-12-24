@@ -1,5 +1,9 @@
-# Fetches the records. Discogs gives away its whole catalog once a month as a file anyone may use (CC0). This job reads it, picks the records
-# for the site and puts them on the branch "records". It needs no key. To refresh: Actions > Records > Run workflow.
+# Fetches the records. Discogs gives its whole catalog away once a month, as a file anyone may use (CC0). Its own server turns GitHub away, so
+# this takes the copy that Furkan Çoban puts on Kaggle, also as public domain. The job reads it, picks the records for the site and puts them on
+# the branch "records". It needs no key.
+#
+# For newer records: put the name of a newer copy in COPY and DAY (they are listed on https://www.kaggle.com/ofurkancoban/datasets), then
+# Actions > Records > Run workflow.
 name: Records
 on:
   workflow_dispatch:
@@ -8,6 +12,9 @@ on:
 permissions:
   contents: write # for the branch "records", nothing else
 concurrency: { group: records, cancel-in-progress: true }
+env:
+  COPY: ofurkancoban/discogs-data-dumps-september-2026
+  DAY: "20260901"
 jobs:
   records:
     runs-on: ubuntu-latest
@@ -17,43 +24,34 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
-      - name: Make room
+      - name: What the last run has read, if nothing about the reading has changed
+        id: before
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/candidates
+          key: candidates-${{ env.DAY }}-${{ hashFiles('tools/collection/*.go') }}
+      - name: Get the catalog
+        if: steps.before.outputs.cache-hit != 'true'
         run: |
-          df -h / | tail -1
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
-          sudo apt-get install -y -q isal pigz >/dev/null || true
-          df -h / | tail -1
-      - name: Get the newest file
-        run: |
-          mkdir -p "$RUNNER_TEMP/in"; cd "$RUNNER_TEMP/in"
-          # Discogs lists the files on https://data.discogs.com, "made available under the CC0 No Rights Reserved license". They lie in its public
-          # storage at Amazon. This says who is asking, and takes the newest month there is.
-          agent="WorldCrate/1.0 (+https://github.com/${{ github.repository }})"
-          get() { curl -fL -A "$agent" -sS "$@"; }
-          for back in 0 1 2 3; do
-            day=$(date -u -d "$(date -u +%Y-%m-01) -$back month" +%Y%m01)
-            for at in "https://data.discogs.com/?download=data%2F${day:0:4}%2Fdiscogs_${day}" "https://discogs-data-dumps.s3.us-west-2.amazonaws.com/data/${day:0:4}/discogs_${day}"; do
-              echo "$(curl -sL -A "$agent" -o sums.txt -w '%{http_code}' "${at}_CHECKSUM.txt") ${at}_CHECKSUM.txt"
-              if grep -q "_${day}_releases" sums.txt; then break 2; fi
-            done
-          done
-          grep -q "_${day}_releases" sums.txt || { head -c 600 sums.txt; exit 1; }
-          echo "file of $day"; echo "DAY=$day" >> "$GITHUB_ENV"; cat sums.txt
-          get --retry 20 --retry-all-errors --retry-delay 5 -C - -o releases.xml.gz "${at}_releases.xml.gz"
-          ls -l releases.xml.gz
-          want=$(grep releases sums.txt | cut -c1-64); [ "$(sha256sum releases.xml.gz | cut -c1-64)" = "$want" ] && echo "complete"
+          mkdir -p "$RUNNER_TEMP/in"; cd "$RUNNER_TEMP/in"; df -h . | tail -1
+          curl -fL -sS --retry 10 --retry-all-errors --retry-delay 5 -C - -A "WorldCrate/1.0 (+https://github.com/${{ github.repository }})" -o releases.zip \
+            -w 'status %{http_code}, %{size_download} bytes, %{speed_download} bytes/s\n' "https://www.kaggle.com/api/v1/datasets/download/$COPY/discogs_${DAY}_releases.csv"
+          ls -l releases.zip; unzip -l releases.zip
       - name: Look at the beginning
-        run: (igzip -dc "$RUNNER_TEMP/in/releases.xml.gz" 2>/dev/null || true) | head -c 6000 || true
+        if: steps.before.outputs.cache-hit != 'true'
+        run: (unzip -p "$RUNNER_TEMP/in/releases.zip" 2>/dev/null || true) | head -c 3000000 > "$RUNNER_TEMP/start.csv"; python3 tools/collection/look.py "$RUNNER_TEMP/start.csv"
       - name: Read all of it, twice
-        run: cd tools/collection && go test ./... && go run . "$RUNNER_TEMP/in/releases.xml.gz" "$RUNNER_TEMP/candidates"
+        if: steps.before.outputs.cache-hit != 'true'
+        run: cd tools/collection && go test ./... && go run . "$RUNNER_TEMP/in/releases.zip" "$RUNNER_TEMP/candidates" && du -sh "$RUNNER_TEMP/candidates"
       - name: Choose
         env: { NODE_OPTIONS: --max-old-space-size=13000 }
         run: |
           npx tsx tools/collection/select.ts "$RUNNER_TEMP/candidates" "$RUNNER_TEMP/records" "Discogs data, $(LC_ALL=C date -u -d "$DAY" '+%-d %B %Y')"
-          cp "$RUNNER_TEMP/candidates/report.json" "$RUNNER_TEMP/candidates/candidates.json" "$RUNNER_TEMP/records/" && mkdir "$RUNNER_TEMP/records/about" && mv "$RUNNER_TEMP"/records/{report,candidates}.json "$RUNNER_TEMP/records/about/"
+          mkdir "$RUNNER_TEMP/records/about" && cp "$RUNNER_TEMP"/candidates/{report,candidates}.json "$RUNNER_TEMP/records/about/"
           du -sh "$RUNNER_TEMP/records"
       - name: Put them on the branch "records"
         run: |
           cd "$RUNNER_TEMP/records" && git init -q -b records && git add -A
-          git -c user.name=records -c user.email=records@users.noreply.github.com commit -qm "Records from Discogs' file of $DAY"
+          git -c user.name=records -c user.email=records@users.noreply.github.com commit -qm "Records from Discogs' catalog of $DAY"
           git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" records
