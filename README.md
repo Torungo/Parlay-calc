@@ -31,7 +31,7 @@ There is nothing to install, no account and no key. Open the page and dig.
 
 ## The records
 
-They come from the file with its whole catalog that [Discogs](https://www.discogs.com) gives away every month (public domain, CC0). A program goes through all of it and picks the records for this site:
+They come from the whole catalog that [Discogs](https://www.discogs.com) gives away (public domain, CC0), here in the copy [on Kaggle](https://www.kaggle.com/datasets/ofurkancoban/discogs-data-dumps-september-2026) from September 2026. A program goes through all of it and picks the records for this site:
 
 - Only vinyl and shellac, and only the first version of each, so a record stands in the country where it first came out.
 - **No song twice, anywhere on the site.** A record that shares a song with one that is already there, by the same artist, stays out: reissues, best-ofs, the single when the album is there. Spelling does not matter. The same song by somebody else is another recording, and stays.
