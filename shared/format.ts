@@ -13,14 +13,14 @@ export const cell = (genre: number | null, decade: number | null): number => (ge
 /** Columns instead of rows: the same words stand next to each other, so the file gets half as large. The best records come first. */
 export type CountryFile = {
   id: number[]; artist: string[]; title: string[]; year: (number | 0)[]; place: (string | 0)[]; genres: number[];
-  label: (string | 0)[]; catno: (string | 0)[]; kind: (string | 0)[]; video: (string | 0)[]; spare: (string | 0)[];
+  label: (string | 0)[]; catno: (string | 0)[]; kind: (string | 0)[]; video: (string | 0)[]; spare?: (string | 0)[];
   /** Only there when somebody has already looked at the pictures. Otherwise the page finds out by itself. */
   crop?: (number | null)[]; tones?: (Tones | 0)[];
 };
 export function readCountry(country: CountryId, f: CountryFile): Rec[] {
   return f.id.map((id, i) => ({
     id, country, artist: f.artist[i], title: f.title[i], year: f.year[i] || null, place: f.place[i] || null, genres: f.genres[i],
-    label: f.label[i] || null, catno: f.catno[i] || null, kind: f.kind[i] || null, video: f.video[i] || null, spare: f.spare[i] || null, crop: f.crop?.[i] ?? null, tones: f.tones?.[i] || null,
+    label: f.label[i] || null, catno: f.catno[i] || null, kind: f.kind[i] || null, video: f.video[i] || null, spare: f.spare?.[i] || null, crop: f.crop?.[i] ?? null, tones: f.tones?.[i] || null,
   }));
 }
 export function writeCountry(recs: readonly Rec[]): CountryFile {
