@@ -47,7 +47,7 @@ export function Toast() {
   return <div className="toasts" role="status" aria-live="polite">{up && <p key={up.id} className={up.quiet ? 'sr' : 'toast'} onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>{up.text}{up.undo && <button onClick={() => { up.undo!(); setGone(up.id); }}>Undo</button>}</p>}</div>;
 }
 
-const KEYS: [string, string][] = [['← →', 'Flip through the crate'], ['Enter', 'Pull the record out'], ['Esc', 'One step back'], ['S', 'Save, or take out again'], ['T', 'Turn it over'], ['Space', 'Play or stop'], ['W', 'Lay them all out'], ['D', 'The next records'], ['A', 'Take me anywhere'], ['/', 'Find a country'], ['C', 'Your crates'], ['?', 'This list']];
+const KEYS: [string, string][] = [['Arrows', 'Flip through the crate'], ['Enter', 'Pull the record out'], ['Esc', 'One step back'], ['S', 'Save, or take out again'], ['T', 'Turn it over'], ['Space', 'Play or stop'], ['W', 'Lay them all out'], ['D', 'The next records'], ['A', 'Take me anywhere'], ['/', 'Find a country'], ['C', 'Your crates'], ['?', 'This list']];
 export function Help() {
   const from = records.source(), box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.focus({ preventScroll: true }); }, []);

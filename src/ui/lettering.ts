@@ -8,21 +8,28 @@ import { widest, type Block, type Line } from './set';
 /** Of the display face, in font sizes: how tall capitals are, and how far below the top of a line without height its baseline lies. */
 export const CAP = 0.6875, BASELINE = 0.2775;
 const TIME = 380, LATER = 52, FRAMES = 16, HURRY = 480;
-const pushed = (n: number, f: (t: number) => ReturnType<typeof pose>): Keyframe[] => Array.from({ length: n }, (_, i) => f(i / (n - 1)));
+const pushed = (n: number, f: (t: number) => Keyframe): Keyframe[] => Array.from({ length: n }, (_, i) => f(i / (n - 1)));
 /** stretch: as above. open: there was nothing before. cut: at once. settle: the line of that part comes from somewhere else on the page. spin: the last line runs through others before it comes to rest. */
 export type How = { way: 'stretch' | 'open' | 'cut' } | { way: 'settle'; part: number; y: number; size: number } | { way: 'spin'; through: readonly string[]; seconds: number };
 type Span = { top: number; foot: number };
-type Row = { el: HTMLSpanElement; line: Line };
+type Row = { el: HTMLElement; line: Line };
 
 const push = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - (1 - t) ** 2.6), glide = (t: number): number => (t < 0.35 ? (t / 0.35) ** 2 * 0.35 : 1 - ((1 - t) / 0.65) ** 2 * 0.65);
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
+/** The rest of the line behind a very short name: grooves, from the last letter to the margin. Here they are 1 px wide, and `lie` stretches them to where they belong. */
+const GROOVES = 7, TALL = GROOVES * 2 - 1;
+function grooves(line: Line): HTMLElement { const el = document.createElement('i'); el.dataset.part = String(line.part); el.style.height = `${TALL}px`; return el; }
+const lie = (l: Line, x: number, width: number, y: number, tall = 1): { transform: string } => { const from = x + width * (l.share + 0.03), h = CAP * l.size * tall; return { transform: `translate(${from.toFixed(2)}px,${(y - h).toFixed(2)}px) scale(${Math.max(0, x + width - from).toFixed(2)},${(h / TALL).toFixed(4)})` }; };
+
 /** One line, `width` wide with its ink starting at `x`, its baseline at `y`, and `tall` times its usual height. First the letters change their own width, and only when they are as narrow or as wide as they go they are squeezed or pulled. */
-export function pose(l: Pick<Line, 'text' | 'size'>, x: number, width: number, y: number, tall = 1): { transform: string; fontVariationSettings: string } {
-  const k = Math.max(0.02, tall), w = Math.max(0.5, width) / k, f = fit(l.text, w, { min: l.size, max: l.size }), pull = f.wdth >= 150 ? Math.max(1, widest(l.text, w) / l.size) : 1;
+export function pose(l: Pick<Line, 'text' | 'size'> & { share?: number }, x: number, width: number, y: number, tall = 1): { transform: string; fontVariationSettings: string } {
+  const k = Math.max(0.02, tall), w = (Math.max(0.5, width) * (l.share ?? 1)) / k, f = fit(l.text, w, { min: l.size, max: l.size }), pull = f.wdth >= 150 ? Math.max(1, widest(l.text, w) / l.size) : 1;
   return { transform: `translate(${(x - f.shift * k * pull).toFixed(2)}px,${(y - BASELINE * l.size * k).toFixed(2)}px) scale(${((f.size / l.size) * k * pull).toFixed(4)},${k.toFixed(4)})`, fontVariationSettings: `"wdth" ${f.wdth}` };
 }
 export const rest = (l: Line): Record<string, string> => ({ fontSize: `${l.size}px`, fontVariationSettings: `"wdth" ${l.wdth}`, transform: `translate(${-l.shift}px,${l.y - BASELINE * l.size}px)${l.pull > 1 ? ` scaleX(${l.pull})` : ''}` });
+
+const at = (r: Row, x: number, width: number, y: number, tall = 1): Keyframe => (r.el.tagName === 'I' ? lie(r.line, x, width, y, tall) : pose(r.line, x, width, y, tall));
 
 /** Where the lines of one part stand. A part that is not there has no height, at the place where it would be. */
 function spanOf(lines: Line[], part: number): Span {
@@ -36,7 +43,7 @@ export class Lettering {
   /** Runs a little longer than a change does. While it runs, the next change is in a hurry. */
   private clock: Animation | null = null;
   private wheel: HTMLElement | null = null;
-  constructor(private readonly root: HTMLElement) {}
+  constructor(readonly root: HTMLElement) {}
 
   /** Which parts wait in the background. */
   dim(is: (part: number) => boolean): void { for (const { el, line } of this.rows) el.toggleAttribute('data-dim', is(line.part)); }
@@ -46,8 +53,9 @@ export class Lettering {
     const hurry = this.clock !== null && this.clock.playState !== 'finished' && this.clock.playState !== 'idle', was = this.rows, old = was.map((r) => r.line);
     for (const g of this.gone) g.remove();
     this.gone = []; this.wheel?.remove(); this.wheel = null;
-    this.rows = block.lines.map((line) => {
-      const el = document.createElement('span'); el.textContent = line.text; el.dataset.part = String(line.part); Object.assign(el.style, rest(line)); return { el, line };
+    this.rows = block.lines.flatMap((line) => {
+      const el = document.createElement('span'); el.textContent = line.text; el.dataset.part = String(line.part); Object.assign(el.style, rest(line)); if (line.share === 1) return [{ el, line }];
+      const g = grooves(line); Object.assign(g.style, lie(line, 0, width, line.y)); return [{ el, line }, { el: g, line }];
     });
     this.root.append(...this.rows.map((r) => r.el));
     const same = was.length === this.rows.length && was.every((r, i) => r.line.text === this.rows[i].line.text);
@@ -57,11 +65,11 @@ export class Lettering {
     if ((how.way === 'stretch' || how.way === 'spin') && was.length) { // words that stay only move to their new place and size
       const words = (rows: Row[], part: number): string => rows.filter((r) => r.line.part === part).map((r) => r.line.text).join('\n'), time = hurry ? 170 : TIME;
       const stay = this.rows.filter((r) => words(was, r.line.part) === words(this.rows, r.line.part));
-      for (const { el, line: l } of stay) { const a = was.find((r) => r.line.part === l.part && r.line.text === l.text)!; a.el.remove(); was.splice(was.indexOf(a), 1); if (a.line.y !== l.y || a.line.size !== l.size) el.animate(pushed(8, (t) => { const q = hurry ? push(t) : glide(t); return pose(l, 0, width, mix(a.line.y, l.y, q), mix(a.line.size / l.size, 1, q)); }), { duration: time }); }
+      for (const r of stay) { const l = r.line, a = was.find((x) => x.line.part === l.part && x.line.text === l.text && x.el.tagName === r.el.tagName); if (!a) continue; a.el.remove(); was.splice(was.indexOf(a), 1); if (a.line.y !== l.y || a.line.size !== l.size) r.el.animate(pushed(8, (t) => { const q = hurry ? push(t) : glide(t); return at(r, 0, width, mix(a.line.y, l.y, q), mix(a.line.size / l.size, 1, q)); }), { duration: time }); }
       const fresh = this.rows.filter((r) => !stay.includes(r) && (how.way !== 'spin' || r !== this.rows[this.rows.length - 1]));
       if (!hurry) { this.stretch(was, fresh, old, width, dir); return; }
       for (const r of was) r.el.remove();
-      for (const { el, line: l } of fresh) el.animate([pose(l, dir > 0 ? width * 0.07 : 0, width * 0.93, l.y), pose(l, dir > 0 ? width * 0.018 : 0, width * 0.982, l.y), { offset: 1 }], { duration: 170, easing: 'linear' }); // faster than the letters can stretch: they are there at once, and only lean
+      for (const r of fresh) r.el.animate([at(r, dir > 0 ? width * 0.07 : 0, width * 0.93, r.line.y), at(r, dir > 0 ? width * 0.018 : 0, width * 0.982, r.line.y), { offset: 1 }], { duration: 170, easing: 'linear' }); // faster than the letters can stretch: they are there at once, and only lean
       return;
     }
     for (const r of was) r.el.remove();
@@ -79,14 +87,14 @@ export class Lettering {
 
   private stretch(was: Row[], fresh: Row[], old: Line[], width: number, dir: 1 | -1): void {
     const now = this.rows.map((r) => r.line), turn = [...new Set([...was, ...fresh].map((r) => r.line.part))].sort((a, b) => a - b), all = TIME + LATER * Math.max(0, turn.length - 1), gap = width * 0.02;
-    const run = ({ el, line: l }: Row, isNew: boolean): Animation => {
-      const a = spanOf(old, l.part), b = spanOf(now, l.part), own = isNew ? b : a, tall = Math.max(1, own.foot - own.top);
+    const run = (r: Row, isNew: boolean): Animation => {
+      const l = r.line, a = spanOf(old, l.part), b = spanOf(now, l.part), own = isNew ? b : a, tall = Math.max(1, own.foot - own.top);
       const frames = pushed(FRAMES, (t) => {
         const p = push((t * all - LATER * turn.indexOf(l.part)) / TIME), q = glide(t), top = mix(a.top, b.top, q), k = (mix(a.foot, b.foot, q) - top) / tall;
         const w = Math.max(0, (isNew ? p : 1 - p) * width - gap * 4 * p * (1 - p)), atRight = isNew === dir > 0;
-        return pose(l, atRight ? width - w : 0, w, top + (l.y - own.top) * k, k);
+        return at(r, atRight ? width - w : 0, w, top + (l.y - own.top) * k, k);
       });
-      return el.animate(frames, { duration: all, fill: isNew ? 'backwards' : 'both' });
+      return r.el.animate(frames, { duration: all, fill: isNew ? 'backwards' : 'both' });
     };
     for (const r of fresh) run(r, true);
     for (const r of was) { const el = r.el; this.gone.push(el); run(r, false).onfinish = () => { el.remove(); }; }
@@ -94,13 +102,13 @@ export class Lettering {
   /** Out of nothing, from the left margin. The first thing I see of the site. */
   private open(width: number): void {
     const parts = Math.max(1, ...this.rows.map((r) => r.line.part + 1)), time = 560, all = time + 80 * (parts - 1);
-    for (const { el, line: l } of this.rows) el.animate(pushed(20, (t) => pose(l, 0, width * push((t * all - 80 * l.part) / time), l.y)), { duration: all, fill: 'backwards' });
+    for (const r of this.rows) r.el.animate(pushed(20, (t) => at(r, 0, width * push((t * all - 80 * r.line.part) / time), r.line.y)), { duration: all, fill: 'backwards' });
   }
   /** One line comes from where I chose it, and the others open. */
   private settle(width: number, from: { part: number; y: number; size: number }): void {
-    for (const { el, line: l } of this.rows) {
-      const comes = l.part === from.part;
-      el.animate(pushed(FRAMES, (x) => { const t = push(x); return comes ? pose(l, 0, width, mix(from.y, l.y, t), mix(from.size / l.size, 1, t)) : pose(l, 0, width * t, l.y); }), { duration: TIME, fill: 'backwards' });
+    for (const r of this.rows) {
+      const l = r.line, comes = l.part === from.part;
+      r.el.animate(pushed(FRAMES, (x) => { const t = push(x); return comes ? at(r, 0, width, mix(from.y, l.y, t), mix(from.size / l.size, 1, t)) : at(r, 0, width * t, l.y); }), { duration: TIME, fill: 'backwards' });
     }
   }
 }

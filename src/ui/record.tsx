@@ -11,7 +11,7 @@ import { columnsOf, genresOf, num, pressing } from './words';
 export const useFront = (): Rec | undefined => useStore((s) => s.deck[s.front]);
 
 export function Facts({ rec }: { rec: Rec }) {
-  const a = pressing(rec), b = genresOf(rec); return a || b ? <p className="facts"><span>{a}</span><span>{b}</span></p> : null;
+  const a = pressing(rec), b = genresOf(rec); return <p className="facts"><span title={a}>{a}</span><span title={b}>{b}</span></p>;
 }
 
 /** Saves, or takes out again. S does the same. */
@@ -71,7 +71,7 @@ export function More({ rec }: { rec: Rec }) {
 export function CrateLine({ flat }: { /** The covers are laid out already. */ flat?: boolean }) {
   const { n, front, left, view, wall, turned, playing, mine } = useStore(useShallow((s) => ({ n: s.deck.length, front: s.front, left: s.left, view: s.view, wall: s.wall, turned: s.turned, playing: s.playing, mine: s.mine }))), rec = useFront();
   if (!n || !rec || view === 'planet') return null;
-  const at = <p><b>{num(front + 1)}</b> of {num(n)}</p>;
+  const at = wall ? <p><b>{num(n)}</b> {n === 1 ? 'record' : 'records'}</p> : <p><b>{num(front + 1)}</b> of {num(n)}</p>;
   if (view === 'record') return <div className="crateline">{at}{records.links.player(rec) && <button onClick={() => go.play(playing?.id === rec.id ? null : rec)}>{playing?.id === rec.id ? 'Stop' : 'Play'}</button>}<button onClick={go.turn}>{turned ? 'Turn it back' : 'Turn it over'}</button><button onClick={go.putBack}>Put it back</button></div>;
   return (
     <div className="crateline">{at}

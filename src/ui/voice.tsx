@@ -11,32 +11,42 @@ import type { Size } from './size';
 import { inPlace, num, sentence } from './words';
 
 /** Something the big lines say. `on` makes each of them a control. */
-export type Say = { lines: string[]; most?: number | readonly number[]; loud?: readonly number[]; on?: { label: string; press: () => void; /** It turns into a reel. */ turns?: boolean; open?: boolean; /** The color of my crate. */ color?: string }[]; dim?: (part: number) => boolean; tall?: number; /** The last line runs through these first. */ spin?: readonly string[] };
+export type Say = { lines: string[]; most?: number | readonly number[]; loud?: readonly number[]; on?: { label: string; press: () => void; /** It turns into a reel. */ turns?: boolean; open?: boolean; /** The color of my crate. */ color?: string }[]; dim?: (part: number) => boolean; /** Taller than the usual rectangle: then it scrolls, with this part in view. */ tall?: number; at?: number; /** The last line runs through these first. */ spin?: readonly string[] };
 /** Where a line comes from that I just chose in a reel. The next change of the big lines uses it up. */
 export type From = RefObject<Extract<How, { way: 'settle' }> | null>;
 
 const spanOf = (b: Block, part: number): { top: number; foot: number } => { const l = b.lines.filter((x) => x.part === part); return { top: l[0].y - CAP * l[0].size, foot: l[l.length - 1].y }; };
 
+const MOST = [2, 3, 2];
+export const prepare = (lines: string[], size: Size, loud?: readonly number[]): Block => setBlock(lines, { width: size.W, height: size.H, most: MOST, loud });
+
 /** The voice of the site: a block of lines, all exactly as wide as the block, always in the same place. */
 export function Voice({ say, size, dir, from, calm }: { say: Say; size: Size; dir: 1 | -1; from: From; calm: boolean }) {
   const root = useRef<HTMLDivElement>(null), art = useRef<Lettering | null>(null), was = useRef(size);
-  const key = say.lines.join('\n'), block = useMemo(() => setBlock(say.lines, { width: size.W, height: say.tall ?? size.H, most: say.most ?? [2, 3, 2], loud: say.loud }), [key, size.W, size.H, say.tall, String(say.most)]); // eslint-disable-line
+  const key = say.lines.join('\n'), block = useMemo(() => setBlock(say.lines, { width: size.W, height: say.tall ?? size.H, most: say.most ?? MOST, loud: say.loud }), [key, size.W, size.H, say.tall, String(say.most)]); // eslint-disable-line
+  // More lines than there is room for: they scroll, and the one that matters stays in view.
+  const box = useRef<HTMLDivElement>(null), room = size.base - (size.wide ? 84 : 110), long = !!say.tall && say.tall > room;
   useLayoutEffect(() => {
     const how: How = calm || was.current !== size ? { way: 'cut' } : say.spin ? { way: 'spin', through: say.spin, seconds: 1.9 } : from.current ?? { way: 'stretch' };
-    (art.current ??= new Lettering(root.current!)).set(block, size.W, dir, how); was.current = size; from.current = null;
-  }, [block]); // eslint-disable-line
+    if (art.current?.root !== root.current) art.current = new Lettering(root.current!);
+    art.current!.set(block, size.W, dir, how); was.current = size; from.current = null;
+  }, [block, long]); // eslint-disable-line
   useLayoutEffect(() => { art.current!.dim(say.dim ?? (() => false)); });
-  return (
-    <div className="voice" style={{ height: say.tall ?? size.H }}>
+  useLayoutEffect(() => { if (long && say.at !== undefined) { const p = spanOf(block, say.at), b = box.current!; b.scrollTop = b.scrollHeight - HANG + (p.top + p.foot) / 2 - room / 2; } }, [long, say.at, block]); // eslint-disable-line
+  const lines = (
+    <>
       <div className="ink" ref={root} aria-hidden="true" />
       {say.on ? say.on.map((c, i) => {
         const s = spanOf(block, i), pad = size.W * 0.0085;
         return <button key={i} className="line" data-line={i} aria-label={c.label} aria-haspopup={c.turns ? 'listbox' : undefined} aria-expanded={c.turns ? c.open ?? false : undefined} style={{ bottom: -s.foot - pad, height: s.foot - s.top + 2 * pad }}
           onClick={c.press}>{c.turns && <Mark />}{c.color && <i className="tab" style={{ background: c.color }} />}</button>;
       }) : <h2 className="sr" tabIndex={-1} data-home>{say.lines.join(', ')}</h2>}
-    </div>
+    </>
   );
+  return long ? <div key="long" className="voice long" ref={box} style={{ height: room + HANG, top: size.base - room }}><div style={{ height: say.tall! + HANG + 20 }}><div className="foothold" style={{ bottom: HANG }}>{lines}</div></div></div> : <div key="short" className="voice" style={{ height: size.H }}>{lines}</div>;
 }
+/** Room below the last line of a list that scrolls. */
+const HANG = 22;
 /** Says: this line can be turned. */
 const Mark = () => <svg className="mark" viewBox="0 0 10 18" aria-hidden="true"><path d="M1.5 6.5 5 3l3.5 3.5M1.5 11.5 5 15l3.5-3.5" /></svg>;
 

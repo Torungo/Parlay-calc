@@ -1,6 +1,6 @@
 /** The picture for browsers without 3D: the planet as an index of countries that glow like it does, the crate as a wall of covers, a record as its cover. The words next to it are the same. */
 import './flat.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { byId, COUNTRIES } from '@shared/countries';
 import { cropOf, findSquare, PICTURE_H, PICTURE_W, tonesOf, type Square } from '@shared/cover';
@@ -50,10 +50,13 @@ export function Flat() {
     <div className="flat" ref={box} data-one={s.view === 'record' || undefined}>
       {s.view === 'planet' ? <Index />
         : s.view === 'record' && rec ? <button className="one" onClick={go.turn} aria-label={s.turned ? 'Turn it back' : 'Turn it over'}>{s.turned ? <Back rec={rec} /> : <Cover key={rec.id} rec={rec} front />}</button>
-          : <ul className="covers">{s.deck.map((r, i) => <li key={r.id}><button data-front={i === s.front || undefined} aria-current={i === s.front || undefined} aria-label={voiceOf(r).join(', ')} onClick={() => (i === s.front ? go.pull() : go.front(i))}><Cover rec={r} front={i === s.front} lazy={i > 11} /></button></li>)}</ul>}
+          : <ul className="covers">{s.deck.map((r, i) => <One key={r.id} rec={r} i={i} front={i === s.front} />)}</ul>}
     </div>
   );
 }
+const One = memo(function One({ rec, i, front }: { rec: Rec; i: number; front: boolean }) {
+  return <li><button data-front={front || undefined} aria-current={front || undefined} aria-label={voiceOf(rec).join(', ')} onClick={() => (front ? go.pull() : go.front(i))}><Cover rec={rec} front={front} lazy={i > 11} /></button></li>;
+});
 /** All countries, by continent. The more there is to find, the brighter; the color is the one most covers from there share. */
 function Index() {
   const filters = useStore((s) => s.filters), ready = useStore((s) => s.ready), level = useMemo(() => (ready ? records.levels(filters) : null), [ready, filters]);

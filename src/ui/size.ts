@@ -12,7 +12,7 @@ export const FOOT = 80, PEEK = 74;
 export function sizeFor(w: number, h: number, safe = 0): Size {
   const edge = Math.min(56, Math.max(20, w * 0.033)), wide = isWide(w, h);
   if (!wide) { const W = Math.round(Math.min(w - 2 * edge, 560)); return { w, h, wide, edge, W, H: Math.round(Math.min(h * 0.2, W * 0.5)), base: Math.round(h - safe - FOOT - PEEK - 22) }; }
-  const W = Math.round(Math.min(w * 0.41, h * 0.8, 900)); return { w, h, wide, edge, W, H: Math.round(Math.min(W * 0.476, h * 0.36)), base: Math.round(h * (h < 720 ? 0.47 : 0.5)) };
+  const W = Math.round(Math.min(w * 0.41, w * 0.44 - edge, h * 0.8, 900)); return { w, h, wide, edge, W, H: Math.round(Math.min(W * 0.476, h * 0.36)), base: Math.round(h * (h < 720 ? 0.47 : 0.5)) };
 }
 /** Below the home bar of a phone nothing may stand. Only the style sheet knows how tall it is, so it is asked, once per size. */
 function measure(): Size {
