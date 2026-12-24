@@ -40,11 +40,13 @@ class Crate implements Layer {
     const was = this.seen, { bin } = this, place = s.view === 'planet' ? '' : s.mine ?? s.country ?? ''; this.seen = s;
     if (!was || s.kept !== was.kept || s.crates !== was.crates || s.mine !== was.mine) this.sort(s);
     if (place !== this.place) { this.place = place; this.there = false; this.dist = Infinity; bin.drop(); if (this.stage.rig.flying || !place) bin.box.to = 0; }
-    if (this.there && s.dealt && s.deck !== bin.deck) { if (!was || s.deckId === was.deckId || (s.mine && s.mine === was.mine && was.deck.length)) bin.change(s.deck, s.front); else bin.deal(s.deck, s.front); }
+    // A new crate, or the next records from the same search: old ones out, new ones in. My own crate, or records tucked in behind the front one: only what is different moves.
+    if (this.there && s.dealt && s.deck !== bin.deck) { const same = this.dealt.place === place && (this.dealt.id === s.deckId || s.mine !== null); this.dealt = { place, id: s.deckId }; if (same) bin.change(s.deck, s.front); else bin.deal(s.deck, s.front); }
     else if (this.there && s.front !== bin.riffle.front && !(bin.riffle.leads && was?.front !== s.front && this.mine === s.front)) bin.riffle.to(s.front);
     const v = this.scene; v.pulled = s.view === 'record'; v.turned = s.turned; if (v.walled !== s.wall) { v.walled = s.wall; this.size(); bin.hang(s.wall, v); }
   }
   private mine = -1; // the front I set myself
+  private dealt = { place: '', id: -1 }; // the deck that stands in the crate
   private lead(): void { const f = this.bin.riffle.front; if (this.bin.riffle.leads && f !== useStore.getState().front) { this.mine = f; go.front(f); } }
   private sort(s: State): void {
     this.tabs.clear(); const of = new Map(s.crates.map((c, i) => [c.id, { x: -0.36 + (i % 6) * 0.145, rgb: rgbOf(parseInt(c.color.slice(1), 16)).map((v) => (v / 255) ** 2.2) as unknown as Tab['rgb'] }]));
@@ -59,7 +61,7 @@ class Crate implements Layer {
   resize(): void { this.size(); }
   update(dt: number): boolean {
     const { bin, stage, pictures } = this, s = useStore.getState(); this.size();
-    if (this.place && !this.there && this.landing() && s.dealt) { this.there = true; bin.box.to = 1; if (!s.deck.length) bin.change([], 0); }
+    if (this.place && !this.there && this.landing() && s.dealt) { this.there = true; bin.box.to = 1; this.dealt.place = ''; if (!s.deck.length) bin.change(s.deck, 0); }
     if (s !== this.seen || (this.there && s.dealt && s.deck !== bin.deck)) this.see(s);
     if (!this.place && !bin.count && bin.box.still && !bin.flights.length) return pictures.step();
     this.wheel.step(dt); let moving = bin.update(dt, this.scene); this.lead();

@@ -2,8 +2,10 @@ import { clamp } from '../core/math';
 
 /** How long a throw runs on, in seconds. */
 const GLIDE = 0.3;
-/** Faster than this (sleeves per second) nobody sees single sleeves any more. */
-const FASTEST = 70;
+/** Faster than this (sleeves per second) nobody sees single sleeves any more, and they would fall all at once. */
+const FASTEST = 80;
+/** Further than this, a run leaves out the middle. */
+const FAR = 90;
 /** Past the ends it gives a little, and less the further I pull. */
 export const stiff = (x: number, last: number): number => (x < 0 ? -0.34 * (1 - Math.exp(x * 0.9)) : x > last ? last + 0.34 * (1 - Math.exp((last - x) * 0.9)) : x);
 
@@ -15,7 +17,9 @@ export class Riffle {
   at = 0;
   /** The number of the last sleeve. */
   last = 0;
-  private v = 0; private goal = 0; private raw = 0; private idle = 0;
+  /** Set in the moment in which a run leaves out the middle. */
+  skipped = false;
+  private v = 0; private goal = 0; private raw = 0; private idle = 0; private ran = 0;
   private how: 'rest' | 'run' | 'hand' | 'pad' | 'glide' = 'rest';
 
   /** Something is holding it: the sleeves follow at once instead of falling by their own weight. */
@@ -25,7 +29,7 @@ export class Riffle {
   get front(): number { return clamp(Math.round(this.at), 0, this.last); }
 
   /** To a sleeve. The next one at once; far ones in a quick run, so I see the ones between go by. */
-  to(i: number): void { this.goal = clamp(i, 0, this.last); this.how = 'run'; }
+  to(i: number): void { this.goal = clamp(i, 0, this.last); if (this.how !== 'run') { this.how = 'run'; this.ran = 0; this.v = Math.abs(this.v); } }
   /** There already, without moving. */
   jump(i: number): void { this.at = this.goal = clamp(i, 0, this.last); this.v = 0; this.how = 'rest'; }
   /** By hand, or two fingers on a trackpad, which never says that it lets go. In sleeves. */
@@ -43,13 +47,14 @@ export class Riffle {
   }
   /** Returns true while it moves. */
   step(dt: number): boolean {
-    if (this.how === 'rest') return false;
+    this.skipped = false; if (this.how === 'rest') return false;
     if (this.how === 'hand') return true;
     if (this.how === 'pad') { if ((this.idle += dt) > 0.09) this.release(0); return true; }
     const off = this.goal - this.at;
     if (this.how === 'run') {
       if (Math.abs(off) <= 1) { this.jump(this.goal); return true; }
-      this.at += Math.sign(off) * Math.min(Math.abs(off), Math.max(26, Math.abs(off) * 8) * dt); return true;
+      const far = Math.abs(off), way = Math.sign(off); this.v = Math.min(this.v + 420 * dt, clamp(far * 7, 30, FASTEST)); const by = Math.min(far, Math.max(this.ran ? 0 : 1, this.v * dt)); // the first one goes at once
+      this.at += way * by; this.ran += by; if (far > FAR && this.ran > 9) { this.at = this.goal - way * 44; this.skipped = true; } return true;
     }
     // Friction. This is the exact course of a body that slows down by itself, bent a little so that it ends on a whole number.
     const w = 1 / GLIDE, x = -off, k = Math.exp(-w * dt), q = this.v + w * x;
