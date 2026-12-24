@@ -26,7 +26,7 @@ export const LANDED = { dist: 3.55, pitch: 17, yaw: 0, ty: 0.6, fov: 34, sx: 0, 
 const AROUND = 4.4;
 export const landingRadius = (halfSizeDegrees: number): number => clamp(AROUND / (Math.max(0.01, halfSizeDegrees) * RAD), 30, 900);
 
-type Flight = { from: Shot; to: Shot; t: number; seconds: number; dive: number; done: () => void };
+type Flight = { from: Shot; to: Shot; t: number; seconds: number; dive: number; /** 0..1, how far it is from one country to the next */ hop: number; done: () => void };
 
 export class Rig {
   readonly now: Shot = { lon: 11, lat: 12, ...ORBIT };
@@ -53,7 +53,8 @@ export class Rig {
     return new Promise((done) => {
       const goal = { ...this.now, ...to };
       if (seconds <= 0) { Object.assign(this.now, goal); this.flight = null; done(); return; }
-      this.flight = { from: { ...this.now }, to: goal, t: 0, seconds, dive, done };
+      const far = Math.hypot(turn(this.now.lon, goal.lon) * Math.cos(((this.now.lat + goal.lat) / 2) * RAD), this.now.lat - goal.lat);
+      this.flight = { from: { ...this.now }, to: goal, t: 0, seconds, dive, hop: dive === 0 && this.landed > 0.5 && far > 0.5 ? clamp(0.25 + far / 80) : 0, done };
     });
   }
   /** Lets go of a flight, for example because I grab the planet. */
@@ -67,13 +68,13 @@ export class Rig {
       moving = true; f.t = Math.min(1, f.t + dt / f.seconds);
       const t = f.t, s = this.now, a = f.from, b = f.to;
       // Turning comes first and tilting last, so the dive goes down onto the place and then levels out in front of it.
-      const go = ease.inOut(t), turned = f.dive > 0 ? ease.inOut(clamp(t / 0.62)) : f.dive < 0 ? ease.inOut(clamp((t - 0.1) / 0.9)) : go;
-      const tilted = f.dive > 0 ? ease.inOut(clamp((t - 0.3) / 0.7)) : f.dive < 0 ? ease.inOut(clamp(t / 0.62)) : go;
+      const go = ease.sail(t), turned = f.dive > 0 ? ease.sail(clamp(t / 0.66)) : go;
+      const tilted = f.dive > 0 ? ease.inOut(clamp((t - 0.24) / 0.76)) : f.dive < 0 ? ease.sail(clamp(t / 0.66)) : go;
       s.lon = a.lon + turn(a.lon, b.lon) * turned; s.lat = lerp(a.lat, b.lat, turned);
       for (const k of KEYS) s[k] = lerp(a[k], b[k], k === 'pitch' || k === 'ty' || k === 'yaw' ? tilted : go);
-      // From one country straight to the next: up, over, and down again.
-      const hop = f.dive === 0 && this.landed > 0.5 && Math.abs(turn(a.lon, b.lon)) + Math.abs(a.lat - b.lat) > 0.5 ? Math.sin(Math.PI * t) : 0;
-      s.dist = lerpLog(a.dist, b.dist, go) * Math.exp(hop * 1.9); s.pitch += hop * 34; s.radius = lerpLog(a.radius, b.radius, go);
+      // From one country straight to the next: up, over, and down again. The further it is, the higher.
+      const arc = f.hop ? Math.sin(Math.PI * go) ** 1.3 : 0;
+      s.dist = lerpLog(a.dist, b.dist, go) * Math.exp(arc * (1.2 + 2.1 * f.hop)); s.pitch += arc * (22 + 34 * f.hop); s.radius = lerpLog(a.radius, b.radius, go);
       if (t === 1) { this.flight = null; f.done(); }
     }
     for (const k of ['yaw', 'pitch', 'dist', 'sx', 'sy', 'ty'] as const) {

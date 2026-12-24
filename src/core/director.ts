@@ -30,7 +30,7 @@ export function direct(stage: Stage, layers: { planet: Layer; crate: Layer }): (
     if (to === at) { stage.wake(); return; }
     const first = at === null; at = to;
     if (to === 'orbit') { if (!first) void rig.fly(orbit(), stage.calm ? 0 : 1.35, -1); }
-    else { const [lon, lat, size] = PLACES[to] ?? NOWHERE; void rig.fly({ lon, lat, radius: landingRadius(size), ...LANDED }, stage.calm ? 0 : rig.landed > 0.5 ? 1.5 : 1.75, rig.landed > 0.5 ? 0 : 1); }
+    else { const [lon, lat, size] = PLACES[to] ?? NOWHERE; void rig.fly({ lon, lat, radius: landingRadius(size), ...LANDED }, stage.calm ? 0 : rig.landed > 0.5 ? 1.7 : 1.6, rig.landed > 0.5 ? 0 : 1); }
     stage.wake();
   };
   const onSize = () => look(useStore.getState());
