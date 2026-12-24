@@ -11,7 +11,7 @@ import type { Stage } from '../core/stage';
 import { go, useStore } from '../core/store';
 import * as records from '../records';
 import { Flat } from './flat';
-import { useKeys } from './keys';
+import { useFocusKept, useKeys } from './keys';
 import { CrateTools, Notes, useKeptFront, useMyCrate, Who } from './mine';
 import { CrateLine, Facts, LookUp, More, Save, Songs, useFront } from './record';
 import { reset } from './set';
@@ -88,6 +88,9 @@ function Words({ size, stage, flat }: { size: Size; stage: Stage | null; flat: b
     if (!s.n || typeof requestIdleCallback !== 'function') return;
     const id = requestIdleCallback((free) => { const { deck, front } = useStore.getState(); for (const k of [1, 2, 3, -1, 4, 5]) if (deck[front + k] && free.timeRemaining() > 4) prepare(voiceOf(deck[front + k]), size, LOUD); }, { timeout: 1000 }); return () => cancelIdleCallback(id);
   }, [s.front, s.deckId, s.n, size]);
+
+  const nth = ['genre', 'decade', 'search'].indexOf(s.panel ?? '');
+  useFocusKept(`${s.view} ${s.country} ${there} ${s.mine} ${s.wall}`, nth < 0 ? null : orbit ? `[data-line='${nth}']` : `.sentence button:nth-child(${nth + 1})`);
 
   if (s.wall && !flat) return <CrateLine />;
   if (picking) return <Reel key={picking} kind={picking} size={size} from={from} calm={calm} />;

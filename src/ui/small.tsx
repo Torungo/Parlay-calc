@@ -85,7 +85,7 @@ export function Countries() {
     return best;
   };
   return (
-    <nav className="sr" aria-label="Countries"><ul ref={list} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) go.hover(null); }} onKeyDown={(e) => {
+    <nav className="sr lands" aria-label="Countries"><ul ref={list} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) go.hover(null); }} onKeyDown={(e) => {
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation();
       const to = near((e.target as HTMLElement).dataset.id!, d[0], d[1]); if (to) list.current?.querySelector<HTMLElement>(`[data-id="${to}"]`)?.focus();
     }}>{ready && COUNTRIES.map((c) => <li key={c.id}><button data-id={c.id} tabIndex={c.id === first ? 0 : -1} onFocus={() => go.hover(c.id)} onClick={() => go.visit(c.id)}>{c.name}, {some(records.count(c.id, filters), 'record')}</button></li>)}</ul></nav>

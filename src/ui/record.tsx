@@ -5,7 +5,7 @@ import type { Rec, Track } from '@shared/types';
 import { go, useStore } from '../core/store';
 import * as kept from '../kept';
 import * as records from '../records';
-import { useMenu } from './keys';
+import { inMenu, useMenu } from './keys';
 import { columnsOf, genresOf, num, pressing } from './words';
 
 export const useFront = (): Rec | undefined => useStore((s) => s.deck[s.front]);
@@ -24,7 +24,7 @@ export function Save({ rec }: { rec: Rec }) {
   if (!crate) return <div className="save" />;
   const into = (id: string): void => { setOpen(false); void go.keep(id); };
   return (
-    <div className="save" ref={box} data-saved={!!there || undefined}>
+    <div className="save" ref={box} data-saved={!!there || undefined} onKeyDown={open ? inMenu : undefined}>
       <button className="main" onClick={saveOrNot} aria-pressed={!!there}>{there && <Tick />}<b>{there ? 'Saved' : 'Save'}</b> <span>in {crate.name}</span></button>
       <button className="which" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Choose another crate"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" /></svg></button>
       {open && <ul className="menu">

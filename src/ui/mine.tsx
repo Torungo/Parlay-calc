@@ -5,7 +5,7 @@ import type { Kept, MyCrate, Rec } from '@shared/types';
 import { go, say, useStore } from '../core/store';
 import * as kept from '../kept';
 import * as records from '../records';
-import { useMenu } from './keys';
+import { inMenu, useMenu } from './keys';
 import { NewCrate, useFront } from './record';
 import { momentsIn, pressing, some, tempoOf, voiceOf } from './words';
 
@@ -69,7 +69,7 @@ export function CrateTools({ crate, rename }: { crate: MyCrate; rename: (name: s
       <div><span>This crate</span><input value={name} aria-label="Name of this crate" maxLength={80} onChange={(e) => { setName(e.target.value); rename(e.target.value); }} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setName(crate.name); rename(null); e.stopPropagation(); } }} />
         <fieldset><legend className="sr">Color of this crate</legend>{kept.COLORS.map((c, i) => <button key={c} aria-label={`Color ${i + 1}`} aria-pressed={c === crate.color} style={{ background: c }} onClick={() => { void go.mine(kept.editCrate(crate.id, { color: c })); }} />)}</fieldset>
         <button className="link" onClick={() => void drop()}>Delete</button></div>
-      <div><span>All crates</span><NewCrate done={(id) => go.openMine(id)} />
+      <div onKeyDown={open ? inMenu : undefined}><span>All crates</span><NewCrate done={(id) => go.openMine(id)} />
         <button className="link" onClick={() => kept.saveFile(`world-crate-${kept.day()}.csv`, 'text/csv', kept.toCsv(crates, all))}>Spreadsheet</button>
         <button className="link" onClick={() => { void kept.makeBackup().then((b) => kept.saveFile(`world-crate-backup-${kept.day()}.json`, 'application/json', JSON.stringify(b)), (e: Error) => say(e.message)); }}>Backup</button>
         <button className="link" onClick={() => setOpen(!open)} aria-expanded={open}>Restore</button>{open && <div ref={box}><Restore close={() => setOpen(false)} /></div>}</div>

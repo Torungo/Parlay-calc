@@ -39,6 +39,9 @@
 
 .tab { position: absolute; right: calc(100% + 11px); top: 8%; bottom: 8%; width: 9px; border-radius: 1px 0 0 1px; }
 
+/* While I step through the countries with the keyboard, the third line stands for the one that has the focus. */
+.ui:has(.lands :focus-visible) { [data-part='2'] { color: var(--lamp); } [data-line='2'] { outline: 2px solid var(--glow); outline-offset: 4px; } }
+
 /* ---------- Below the voice ---------- */
 .below { position: absolute; left: var(--edge); width: var(--w); top: calc(var(--base) + 34px); bottom: 34px; display: flex; flex-direction: column; gap: 16px; }
 .facts { display: flex; justify-content: space-between; gap: 24px; min-height: 22px; color: var(--ink-2); }
