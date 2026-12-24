@@ -46,7 +46,8 @@ export const random = (seed: number): (() => number) => { let a = seed >>> 0; re
 
 /**
  * What years in crates do to cardboard, once for all sleeves (each uses it turned another way).
- * Red: where the print is rubbed off and the paper shows, along the edges and at the corners. Green: the ring the disc presses into the sleeve. Blue: the grain of the paper. Alpha: where it is greasy and shines.
+ * Red: how easily the print is rubbed off here, so that the paper shows: 1 goes first. A sleeve in good shape shows only a little of it.
+ * Green: the ring the disc presses into the sleeve. Blue: the grain of the paper. Alpha: where it is greasy and shines.
  */
 export function wear(size: number): Uint8Array {
   const r = random(33), out = new Uint8Array(size * size * 4), lattice = Float32Array.from({ length: 65536 }, r);
@@ -57,12 +58,12 @@ export function wear(size: number): Uint8Array {
   const step = (lo: number, hi: number, x: number): number => { const t = Math.max(0, Math.min(1, (x - lo) / (hi - lo))); return t * t * (3 - 2 * t); };
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const u = (x + 0.5) / size, v = (y + 0.5) / size, eu = Math.min(u, 1 - u), ev = Math.min(v, 1 - v), e = Math.min(eu, ev), corner = Math.hypot(eu, ev), d = Math.hypot(u - 0.5, v - 0.5), o = (y * size + x) * 4;
-    const rough = noise(u * 46, v * 46), fine = noise(u * 190 + 9, v * 190), blot = noise(u * 5 + 3, v * 5) * 0.65 + noise(u * 13, v * 13 + 7) * 0.35;
-    // Rubbed edges: a hair everywhere, more where hands take hold, most at the corners.
-    const wide = 0.0022 + 0.012 * step(0.52, 0.95, rough) * step(0.35, 0.8, blot) + 0.03 * Math.exp(-corner / 0.02) * (0.4 + rough), rubbed = 1 - step(wide * 0.5, wide, e + (fine - 0.5) * 0.006);
-    const speck = step(0.93, 0.985, fine) * step(0.62, 0.8, blot) * 0.35;
-    const a = Math.atan2(v - 0.5, u - 0.5), part = step(0.42, 0.72, noise(a * 3.1 + 40, 1.5) * 0.6 + noise(u * 60, v * 60 + 20) * 0.4), ring = (Math.exp(-(((d - 0.466) / 0.007) ** 2)) + 0.45 * Math.exp(-(((d - 0.455) / 0.02) ** 2)) + 0.3 * Math.exp(-(((d - 0.166) / 0.006) ** 2))) * part;
-    out[o] = 255 * Math.min(1, rubbed + speck); out[o + 1] = 255 * Math.min(1, ring); out[o + 2] = 255 * Math.min(1, 0.5 + (r() - 0.5) * 0.5 + (fine - 0.5) * 0.4); out[o + 3] = 255 * blot;
+    const blot = noise(u * 5 + 3, v * 5) * 0.65 + noise(u * 13, v * 13 + 7) * 0.35, chip = noise(u * 34, v * 34) * 0.55 + noise(u * 97 + 5, v * 97) * 0.45, fine = noise(u * 230 + 9, v * 230);
+    // A hair along the fold, chips here and there where hands take hold, and the corners, always the corners.
+    const fold = Math.exp(-e / 0.0022) * step(0.3, 0.75, blot) * (0.5 + 0.5 * fine), chips = step(0.6, 0.78, chip) * Math.exp(-e / 0.0055) * step(0.45, 0.72, blot) * 1.1, tip = Math.exp(-((corner / 0.017) ** 1.6)) * (0.75 + 0.5 * chip) + Math.exp(-corner / 0.03) * step(0.55, 0.75, chip) * 0.7;
+    const rubbed = Math.min(1, Math.max(fold, chips, tip) * 0.92 + step(0.955, 0.99, fine) * step(0.6, 0.8, blot) * 0.4);
+    const a = Math.atan2(v - 0.5, u - 0.5), part = step(0.44, 0.72, noise(a * 3.1 + 40, 1.5) * 0.6 + noise(u * 60, v * 60 + 20) * 0.4), ring = (Math.exp(-(((d - 0.466) / 0.007) ** 2)) + 0.45 * Math.exp(-(((d - 0.455) / 0.02) ** 2)) + 0.3 * Math.exp(-(((d - 0.166) / 0.006) ** 2))) * part;
+    out[o] = 255 * rubbed; out[o + 1] = 255 * Math.min(1, ring); out[o + 2] = 255 * Math.min(1, 0.5 + (r() - 0.5) * 0.5 + (fine - 0.5) * 0.4); out[o + 3] = 255 * blot;
   }
   return out;
 }

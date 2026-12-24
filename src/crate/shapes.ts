@@ -1,6 +1,6 @@
 /** The three things there are: a sleeve's board, the disc, the crate's glass. Plain lists of corners, built once. */
 import { TAU } from '../core/math';
-import { BOX, THICK } from './place';
+import { BOX, DEEP, sideTop, slotY, slotZ, THICK } from './place';
 
 type P2 = readonly [number, number];
 /** A rectangle with round corners, counterclockwise. `r` in the order bottom left, bottom right, top right, top left. */
@@ -41,34 +41,31 @@ export function discMesh(n = 160): Float32Array {
   return new Float32Array(out);
 }
 
-/** The crate: position, normal, and whether it is a cut edge (1) or a face, there how far from the edge (0 at the edge, 1 well inside). 8 numbers a corner. From back to front, because glass is laid over what is behind it. */
+/**
+ * The crate: position, normal, and whether it is a cut edge (then how far across its thickness, 0..1) or a face (-1). 7 numbers a corner.
+ * From back to front, because glass is laid over what is behind it.
+ */
 export function boxMesh(): Float32Array {
-  const out: number[] = [], { half, glass, front, back, low, high } = BOX, t = glass;
-  const plate = (edge: readonly P2[], thick: number, at: (x: number, y: number, z: number) => readonly [number, number, number]): void => {
-    const o = at(0, 0, 0), dir = (x: number, y: number, z: number): [number, number, number] => { const p = at(x, y, z); return [p[0] - o[0], p[1] - o[1], p[2] - o[2]]; };
-    const v = (x: number, y: number, z: number, nor: readonly number[], kind: number, inside: number) => { out.push(...at(x, y, z), nor[0], nor[1], nor[2], kind, inside); };
-    const n = edge.length, wide = 0.05, up = dir(0, 0, 1), down = dir(0, 0, -1);
-    // The same outline a little further in: between the two the light that leaks from the edge fades out.
-    const side = edge.map(([ax, ay], i) => { const [bx, by] = edge[(i + 1) % n], l = Math.hypot(bx - ax, by - ay) || 1; return [(by - ay) / l, -(bx - ax) / l] as P2; });
-    const inner = edge.map(([x, y], i) => { const a = side[(i + n - 1) % n], b = side[i], mx = a[0] + b[0], my = a[1] + b[1], k = Math.min(2.2, 2 / Math.max(0.2, mx * mx + my * my)); return [x - mx * k * wide * 0.5 * 2 / 2, y - my * k * wide * 0.5 * 2 / 2] as P2; });
+  const out: number[] = [], { half, glass: t, front, back, low, high, floor } = BOX, w = half + t, long = front - back;
+  type At = (x: number, y: number, z: number) => readonly [number, number, number];
+  /** `down`: the outline has a straight foot at 0, and is filled in columns from there. Otherwise it is filled from its first corner. */
+  const plate = (edge: readonly P2[], at: At, down = false): void => {
+    const o = at(0, 0, 0), dir = (x: number, y: number, z: number): [number, number, number] => { const p = at(x, y, z), d = [p[0] - o[0], p[1] - o[1], p[2] - o[2]], l = Math.hypot(...d); return [d[0] / l, d[1] / l, d[2] / l]; };
+    const v = (x: number, y: number, z: number, nor: readonly number[], where: number) => { out.push(...at(x, y, z), ...nor, where); }, n = edge.length, up = dir(0, 0, 1), under = dir(0, 0, -1), [ox, oy] = edge[0];
     for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n, [ax, ay] = edge[i], [bx, by] = edge[j], [cx, cy] = inner[i], [dx, dy] = inner[j];
-      for (const [z, nor, turned] of [[thick / 2, up, false], [-thick / 2, down, true]] as const) {
-        const tri = (p: [number, number, number][]) => { if (turned) p.reverse(); for (const [x, y, inside] of p) v(x, y, z, nor, 0, inside); };
-        tri([[ax, ay, 0], [bx, by, 0], [dx, dy, 1]]); tri([[ax, ay, 0], [dx, dy, 1], [cx, cy, 1]]);
-        if (i > 0 && i < n - 1) tri([[inner[0][0], inner[0][1], 1], [cx, cy, 1], [dx, dy, 1]]);
-      }
-      const nor = dir(side[i][0], side[i][1], 0);
-      v(ax, ay, thick / 2, nor, 1, 0); v(ax, ay, -thick / 2, nor, 1, 0); v(bx, by, -thick / 2, nor, 1, 0); v(ax, ay, thick / 2, nor, 1, 0); v(bx, by, -thick / 2, nor, 1, 0); v(bx, by, thick / 2, nor, 1, 0);
+      const [ax, ay] = edge[i], [bx, by] = edge[(i + 1) % n], l = Math.hypot(bx - ax, by - ay) || 1, nor = dir((by - ay) / l, (ax - bx) / l, 0);
+      const both = (p: readonly P2[]) => { for (const [x, y] of p) v(x, y, t / 2, up, -1); for (const [x, y] of [...p].reverse()) v(x, y, -t / 2, under, -1); };
+      if (down) { if (ax !== bx && ay + by > 0) both([[ax, ay], [bx, by], [bx, 0], [ax, ay], [bx, 0], [ax, 0]]); } else if (i > 0 && i < n - 1) both([[ox, oy], [ax, ay], [bx, by]]);
+      v(ax, ay, t / 2, nor, 0); v(ax, ay, -t / 2, nor, 1); v(bx, by, -t / 2, nor, 1); v(ax, ay, t / 2, nor, 0); v(bx, by, -t / 2, nor, 1); v(bx, by, t / 2, nor, 0);
     }
   };
-  const w = half + t, long = front - back;
-  // Side walls: low in front, then up in one smooth line to the back.
-  const profile = (): P2[] => { const e: P2[] = [[0, 0], [long, 0], [long, high - 0.03], [long - 0.03, high]]; for (let i = 0; i <= 14; i++) { const s = 1 - i / 14, q = s * s * (3 - 2 * s); e.push([0.12 + s * long * 0.62, low + (high - low) * q]); } e.push([0.004, low]); return e; };
-  plate(rounded(-w, 0, w, high, [0, 0, 0.03, 0.03], 4), t, (x, y, z) => [x, y, back + z]);
-  plate(rounded(-half, back, half, front, [0, 0, 0, 0], 1), t, (x, y, z) => [x, BOX.floor - t / 2 + z, -y + front + back]);
-  plate(profile(), t, (x, y, z) => [half + t / 2 + z, y, front - x]);
-  plate(profile(), t, (x, y, z) => [-half - t / 2 + z, y, front - x]);
-  plate(rounded(-w, 0, w, low, [0, 0, 0.022, 0.022], 4), t, (x, y, z) => [x, y, front + z]);
+  // Side walls: low in front, then up in one line to the back. See `ridge` in the shader.
+  const profile: P2[] = [[0, 0], [long, 0]]; for (let i = 0; i <= 26; i++) { const x = long * (1 - i / 26); profile.push([x, sideTop(front - x)]); }
+  const rise = (z: number) => floor + (slotY(DEEP) * -z) / -slotZ(DEEP);
+  plate(rounded(-w, 0, w, high, [0, 0, 0.035, 0.035], 4), (x, y, z) => [x, y, back + z]);
+  plate(rounded(-half, back, half, 0.03, [0, 0, 0, 0], 1), (x, y, z) => [x, rise(0.03 + back - y) + z, 0.03 + back - y]);
+  plate(profile, (x, y, z) => [half + t / 2 + z, y, front - x], true);
+  plate(profile, (x, y, z) => [-half - t / 2 + z, y, front - x], true);
+  plate(rounded(-w, 0, w, low, [0, 0, 0.018, 0.018], 4), (x, y, z) => [x, y, front + z]);
   return new Float32Array(out);
 }

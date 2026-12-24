@@ -6,22 +6,29 @@ import { clamp, lerp, RAD } from '../core/math';
 
 /** A sleeve's board. */
 export const THICK = 0.012;
-/** The crate: half its width inside, how thick its glass is, where it begins and ends, how high its walls are in front and at the back. */
-export const BOX = { half: 0.56, glass: 0.015, front: 0.105, back: -1.5, low: 0.17, high: 0.5, floor: 0.035 };
-/** This many sleeves can be told apart behind the front one. */
-export const DEEP = 60;
+/**
+ * The crate: half its width inside, how thick its glass is, where its front wall and its back wall stand, how high they are, and the floor the sleeves stand on.
+ * The floor rises to the back, as in the racks of a shop, so that every sleeve shows a finger's width above the one in front of it.
+ * Between the front sleeve and the front wall is a gap: the ones I have flipped stand in there, sunk, leaning toward me.
+ */
+export const BOX = { half: 0.555, glass: 0.016, front: 0.27, back: -1.78, low: 0.235, high: 0.86, floor: 0.2 };
+/** How high the side walls are at this distance: low in front, rising in one line to the back. */
+export const sideTop = (z: number): number => { const s = clamp((-0.02 - z) / (-0.42 - BOX.back)); return BOX.low + (BOX.high - BOX.low) * s * s * (3 - 2 * s); };
+/** This many sleeves can be told apart behind the front one, and this many of the flipped ones in front of it. */
+export const DEEP = 60, FAN = 4;
 
 /** The middle of a sleeve, how it is turned (radians: `a` tips its top toward me, `b` turns its face to the right, `c` rolls it, `r` turns it over around its own upright axis), and its size. */
 export type Pose = { x: number; y: number; z: number; a: number; b: number; c: number; r: number; k: number };
 export const pose = (): Pose => ({ x: 0, y: 0, z: 0, a: 0, b: 0, c: 0, r: 0, k: 1 });
 
-/** Where the bottom edge of the sleeve `u` places behind the front one stands. Opened up in front, as if a hand had just been in there, and close together at the back. */
-export const slotZ = (u: number): number => (u < 0 ? -u * 0.05 : -(0.0205 * u + 0.1 * (1 - Math.exp(-u / 3))));
-/** How far it leans back, in radians. The front one stands up to look at me. */
-export const slotLean = (u: number): number => -(5 + 9 * (1 - Math.exp(-Math.max(0, u) / 4.5))) * RAD;
+/** How far back the sleeve `u` places behind the front one stands, and how much higher. Loose in front, as if a hand had just been in there, and close together at the back. */
+export const slotZ = (u: number): number => -(0.0165 * u + 0.62 * (1 - Math.exp(-u / 9)));
+export const slotY = (u: number): number => 0.0019 * u + 0.2 * (1 - Math.exp(-u / 9));
+/** How far it leans back, in radians. */
+export const slotLean = (u: number): number => -(11 + 3.5 * (1 - Math.exp(-Math.max(0, u) / 7))) * RAD;
 
-// The way over the front wall and down: height of the bottom edge, how far in front, how far it has tipped. At equal steps from 0 (standing) to 1 (gone).
-const OVER_Y = [0, 0.1, 0.075, -0.33, -1.12], OVER_Z = [0, 0.06, 0.2, 0.36, 0.45], OVER_A = [0, 16, 44, 70, 88];
+// The way of a sleeve that is flipped, from 0 (standing) to 1 (in the gap): its top edge swings toward me and comes down, then it slides into the gap. Height and distance of the top edge, and the tip in degrees, at equal steps.
+const OVER_Y = [1.182, 1.09, 0.8, 0.45, 0.228], OVER_Z = [-0.191, 0.2, 0.47, 0.36, 0.062], OVER_A = [-11, 15, 34, 30, 13];
 /** A smooth line through the numbers, straight on beyond both ends. */
 export function along(p: readonly number[], t: number): number {
   const n = p.length - 1, x = t * n, i = clamp(Math.floor(x), 0, n - 1), s = x - i, a = p[i], b = p[i + 1];
@@ -29,13 +36,16 @@ export function along(p: readonly number[], t: number): number {
   if (s < 0) return a + u * s; if (s > 1) return b + v * (s - 1);
   const q = s * s, w = q * s; return (2 * w - 3 * q + 1) * a + (w - 2 * q + s) * u + (3 * q - 2 * w) * b + (w - q) * v;
 }
-/** How high the front sleeve is lifted out, so that the wall does not cover it. */
-export const RAISE = 0.1;
-/** A sleeve in the crate: `u` places behind the front, `f` tipped over (0 standing, 1 gone), `up` risen out of the ground, `lift` pulled up by the pointer. */
+/**
+ * A sleeve in the crate. `u`: places behind the front, or below 0 how many have been flipped after this one. `f`: tipped over (0 standing, 1 in the gap).
+ * `up`: risen out of the ground. `lift`: pulled up by the pointer.
+ */
 export function inCrate(o: Pose, u: number, f: number, up: number, lift: number): void {
-  const first = clamp(1 - u, 0, 1.2) * (1 - clamp(f * 3)), lean = slotLean(u);
-  const a = lean + along(OVER_A, f) * RAD, y = BOX.floor + first * RAISE + along(OVER_Y, f) - (1 - up) * 1.3, z = slotZ(u) + along(OVER_Z, f), c = Math.cos(a), s = Math.sin(a), h = 0.5 + lift;
-  o.x = 0; o.y = y + c * h; o.z = z + s * h; o.a = a; o.b = 0; o.c = 0; o.r = 0; o.k = 1;
+  const back = Math.max(0, u), q = Math.max(0, -u), g = clamp(f), sunk = Math.max(0, q - FAN + 1);
+  // The ones in the gap make room for the next: they lean further over, and the last ones go down for good.
+  const a = (along(OVER_A, f) + g * (5.5 * Math.min(q, FAN))) * RAD + (slotLean(back) - slotLean(0)) * (1 - g), c = Math.cos(a), s = Math.sin(a);
+  const y = along(OVER_Y, f) + slotY(back) - g * (0.007 * q + 0.3 * sunk) - (1 - up) * 1.5, z = along(OVER_Z, f) + slotZ(back) + (Math.sin(slotLean(back)) - Math.sin(slotLean(0))) * (1 - g) + g * 0.043 * Math.min(q, FAN + 1);
+  o.x = 0; o.y = y - c * (0.5 - lift); o.z = z - s * (0.5 - lift); o.a = a; o.b = 0; o.c = 0; o.r = 0; o.k = 1;
 }
 
 /** Between two poses. `t` may swing a little past the ends. */

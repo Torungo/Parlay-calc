@@ -4,7 +4,7 @@ import { clamp, lerp, Spring, type Vec3, vec3 } from '../core/math';
 import type { Rig } from '../core/rig';
 import type { Look, Pictures } from './pictures';
 import { random } from './pixels';
-import { blend, DEEP, type Grid, inCrate, matrix, type Pose, pose, pulledSpot, type Spot, wallEnds, wallGrid } from './place';
+import { blend, DEEP, type Grid, FAN, inCrate, matrix, type Pose, pose, pulledSpot, type Spot, wallEnds, wallGrid } from './place';
 import { Riffle } from './riffle';
 
 /** Numbers per sleeve for the graphics card, see SLEEVE_V. */
@@ -25,7 +25,7 @@ export class Sleeve {
   /** Its number in the deck. */
   i = 0;
   // Each a little different, so that it looks like a crate somebody has been through.
-  dx = 0; da = 0; dc = 0; seed = 0;
+  dx = 0; dy = 0; da = 0; dc = 0; seed = 0;
   readonly flip = new Spring(0, 2.3, 0.95); readonly slot = new Spring(0, 4.2, 0.72); readonly lift = new Spring(0, 3.4, 0.62); readonly up = new Spring(0, 1.7, 0.74);
   readonly wall = new Spring(0, 1.8, 0.88); readonly out = new Spring(0, 1.8, 0.82); readonly disc = new Spring(0, 1.7, 0.8); readonly turn = new Spring(0, 1.45, 0.82); readonly tab = new Spring(0, 3.2, 0.5);
   /** Seconds until it rises or falls, and until it goes to the wall or back. */
@@ -40,7 +40,7 @@ export class Sleeve {
   readonly m = new Float32Array(12);
 
   use(rec: Rec, look: Look, i: number): this {
-    const r = random(rec.id * 31 + 7); this.rec = rec; this.look = look; this.i = i; this.seed = r(); this.dx = (r() - 0.5) * 0.034; this.da = (r() - 0.5) * 2; this.dc = (r() - 0.5) * 0.02;
+    const r = random(rec.id * 31 + 7); this.rec = rec; this.look = look; this.i = i; this.seed = r(); this.dx = (r() - 0.5) * 0.036; this.dy = (r() - 0.5) * 2; this.da = (r() - 0.5) * 2; this.dc = (r() - 0.5) * 0.02;
     for (const s of [this.flip, this.slot, this.lift, this.up, this.wall, this.out, this.disc, this.turn, this.tab]) s.jump(0);
     this.slot.freq = 3.7 + r() * 1.1; this.wait = this.ripple = this.speed = 0; this.gone = false; this.mark = null; this.shown = look.cover.layer >= 0 ? 1 : 0; this.near = 0; this.light = 0; return this;
   }
@@ -102,7 +102,7 @@ export class Bin {
   private need(i: number, rising = false): Sleeve {
     let s = this.by[i]; if (s) return s;
     const rec = this.deck[i]; s = (this.pool.pop() ?? new Sleeve()).use(rec, this.pictures.of(rec), i); this.by[i] = s;
-    const off = i - this.riffle.at; s.slot.jump(Math.max(0, off)); s.flip.jump(clamp(-off)); s.up.jump(rising ? 0 : 1); s.wall.jump(this.wallOn ? 1 : 0); s.mark = this.tabOf(rec); s.tab.jump(s.mark ? 1 : 0); return s;
+    const off = i - this.riffle.at; s.slot.jump(off > 0 ? off : Math.min(0, off + 1)); s.flip.jump(clamp(-off)); s.up.jump(rising ? 0 : 1); s.wall.jump(this.wallOn ? 1 : 0); s.mark = this.tabOf(rec); s.tab.jump(s.mark ? 1 : 0); return s;
   }
   private free(s: Sleeve): void { if (this.pool.length < 90) this.pool.push(s); if (this.hover === s) this.hover = null; }
   /** Looks up the tabs again, after something was saved or taken out. */
@@ -152,7 +152,7 @@ export class Bin {
       if (s.wait > 0) { s.wait -= dt; moving = true; } else s.up.to = 1;
       if (s.ripple > 0) { s.ripple -= dt; moving = true; } else s.wall.to = this.wallOn ? 1 : 0;
       s.out.to = out ? 1 : 0; s.turn.to = out && v.turned ? 1 : 0; s.disc.to = out && !v.turned && s.out.x > 0.62 ? 1 : 0; s.disc.freq = s.disc.to ? 1.7 : 3; if (out) s.wall.to = 0;
-      s.slot.to = Math.max(0, far); s.lift.to = this.hover === s && !this.wallOn && i !== front ? 0.17 : 0;
+      s.slot.to = far > 0 ? far : Math.min(0, far + 1); s.lift.to = this.hover === s && !this.wallOn && i !== front ? 0.17 : 0;
       const want = clamp(-far), was = s.flip.x;
       if (held && !calm) { const d = clamp(want - was, -9 * dt, 9 * dt); s.flip.to = want; s.flip.x += d; s.flip.v = d / dt; if (d) moving = true; } else { s.flip.to = want; moving = s.flip.step(dt) || moving; }
       if (was > 0.05 && s.flip.x <= 0.05 && s.flip.v < -1) knock.v += Math.max(-9, s.flip.v) * 0.1; // it lands on the stack, and the stack gives
@@ -168,15 +168,15 @@ export class Bin {
   /** The pictures come up, and the light finds the sleeve. */
   private develop(s: Sleeve, dt: number, out: boolean, v: Scene): boolean {
     const was = s.shown + s.near + s.light; s.shown = s.look.cover.layer < 0 ? 0 : Math.min(1, s.shown + dt / 0.42); s.near = s.look.large.layer < 0 ? 0 : Math.min(1, s.near + dt / 0.2);
-    const deep = 0.17 + 0.83 * Math.exp(-Math.max(0, s.slot.x) / 6), wall = clamp(s.wall.x), room = 1 - 0.87 * clamp(this.dim.x) * (1 - clamp(s.out.x)), hot = this.hover === s ? 0.35 : 0, edge = this.wallOn ? 1 - 0.55 * clamp((Math.abs(Math.floor(s.i / GRID.lanes) - this.scroll.x) * GRID.step) / (0.5 * (GRID.across ? v.w : v.h))) ** 2 : 1;
+    const deep = 0.13 + 0.87 * Math.exp(-Math.max(0, s.slot.x) / 11), wall = clamp(s.wall.x), room = 1 - 0.87 * clamp(this.dim.x) * (1 - clamp(s.out.x)), hot = this.hover === s ? 0.35 : 0, edge = this.wallOn ? 1 - 0.55 * clamp((Math.abs(Math.floor(s.i / GRID.lanes) - this.scroll.x) * GRID.step) / (0.5 * (GRID.across ? v.w : v.h))) ** 2 : 1;
     const to = lerp(Math.min(1, lerp(deep, 1, clamp(s.lift.x * 6)) + hot * 0.4), edge * (1 + hot), wall) * room; s.light += (to - s.light) * (1 - Math.exp(-dt * 11)); if (Math.abs(to - s.light) < 0.002) s.light = to; void out;
     return Math.abs(s.shown + s.near + s.light - was) > 1e-4;
   }
   /** Where it is, as a pose and as a matrix. */
   private stand(s: Sleeve, v: Scene): void {
-    const o = s.at, u = s.slot.x, k = this.knock.x, first = clamp(1 - u), loose = Math.min(1, 0.3 + (Math.abs(u) < 14 ? 0.7 * Math.exp(-u / 7) : 0));
+    const o = s.at, u = s.slot.x, k = this.knock.x, first = clamp(1 - Math.abs(u)) * (1 - clamp(s.flip.x)), loose = 0.25 + 0.75 * Math.exp(-Math.abs(u) / 9);
     inCrate(o, u, s.flip.x + (k > 0 ? k * first * 0.4 : 0), s.up.x, s.lift.x); const press = k < 0 ? k * Math.exp(-u / 3) : 0;
-    o.a += (s.da * 0.012 * (1 - first * 0.6) + press * 0.1) * loose; o.z += press * 0.03; o.x += s.dx * (1 - first * 0.6); o.c = s.dc * (1 - first * 0.5);
+    o.a += s.da * 0.014 * (1 - first * 0.7) * loose + press * 0.1; o.y += s.dy * 0.009 * (1 - first) * loose; o.z += press * 0.03; o.x += s.dx * (1 - first * 0.6); o.c = s.dc * (1 - first * 0.5);
     if (s.wall.x > 0.001) { this.onWall(B, s.i, v); if (this.hover === s) { B.k *= 1.05; } const t = s.wall.x; blend(o, o, B, t); o.y += Math.sin(Math.PI * clamp(t)) * 0.25; }
     if (s.out.x > 0.001 || s.out.x < -0.001) { this.pulled(C, s, v); const t = s.out.x; blend(o, o, C, t); o.y += Math.sin(Math.PI * clamp(t)) * 0.14; o.r = Math.PI * s.turn.x; }
     matrix(s.m, o);
@@ -189,7 +189,7 @@ export class Bin {
       let before: Sleeve | null = null;
       for (let i = 0; i < this.by.length && n < MOST; i++) {
         const s = this.by[i]; if (!s || s.up.x <= 0.002) continue;
-        const hid = s.flip.x > 0.97 && s.wall.x < 0.01, first = i < near;
+        const hid = s.flip.x > 0.9 && s.slot.x < -FAN - 0.9 && s.wall.x < 0.01, first = i < near;
         if (!hid && s.out.x <= 0.03 && first === (pass === 0) && (s.wall.x < 0.5 || this.seen(s, v))) n = this.sleeve(n, s, before ? cover(before, s) : 0);
         before = hid ? null : s;
       }
@@ -205,7 +205,7 @@ export class Bin {
     d[o + 12] = Math.max(0, look.cover.layer); d[o + 13] = shown; d[o + 14] = Math.max(0, look.large.layer); d[o + 15] = look.large.layer < 0 ? 0 : near;
     d[o + 16] = covered ? OVER[0] : 0; d[o + 17] = covered ? OVER[1] : 1; d[o + 18] = covered; d[o + 19] = light;
     d[o + 20] = lin(t >> 16 & 255); d[o + 21] = lin(t >> 8 & 255); d[o + 22] = lin(t & 255); d[o + 23] = seed * 0.999;
-    d[o + 24] = look.back.layer; d[o + 25] = gloss; d[o + 26] = 0.35 + 0.65 * ((seed * 7) % 1); d[o + 27] = tab ? tabUp : 0;
+    d[o + 24] = look.back.layer; d[o + 25] = gloss; d[o + 26] = 0.2 + 0.72 * ((seed * 7) % 1) ** 1.6; d[o + 27] = tab ? tabUp : 0;
     d[o + 28] = tab ? tab.rgb[0] : 0; d[o + 29] = tab ? tab.rgb[1] : 0; d[o + 30] = tab ? tab.rgb[2] : 0; d[o + 31] = tab ? tab.x : 0; return n + 1;
   }
 
@@ -214,7 +214,7 @@ export class Bin {
   pick(nx: number, ny: number, where?: Vec3): Sleeve | null {
     this.rig.ray(nx, ny, EYE, DIR); let best: Sleeve | null = null, near = Infinity;
     for (const s of this.by) {
-      if (!s || s.up.x < 0.3 || (s.flip.x > 0.5 && s.wall.x < 0.5 && s.out.x < 0.5)) continue;
+      if (!s || s.up.x < 0.3 || (s.flip.x > 0.5 && s.slot.x < -FAN && s.wall.x < 0.5 && s.out.x < 0.5)) continue;
       const t = this.onBoard(s, HIT); if (t < near && Math.abs(HIT[0]) < 0.5 && Math.abs(HIT[1]) < 0.5) { near = t; best = s; if (where) where.set(HIT); }
     }
     return best;

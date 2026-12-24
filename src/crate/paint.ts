@@ -20,7 +20,7 @@ export class Paint {
   constructor(private stage: Stage, private pictures: Pictures) {
     const gl = this.gl = stage.gl, mesh = sleeveMesh(), round = discMesh(), glass = boxMesh();
     this.sleeves = program(gl, SLEEVE_V, sleeveF(false)); this.mirror = program(gl, SLEEVE_V, sleeveF(true)); this.disc = program(gl, DISC_V, DISC_F); this.box = program(gl, BOX_V, BOX_F); this.shadow = program(gl, SHADOW_V, SHADOW_F);
-    this.sleeveN = mesh.length / 7; this.discN = round.length / 4; this.boxN = glass.length / 8;
+    this.sleeveN = mesh.length / 7; this.discN = round.length / 4; this.boxN = glass.length / 7;
     const shape = buffer(gl, mesh); this.rows = buffer(gl, MOST * STRIDE * 4, gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW);
     const sleeveVao = (p: Program): WebGLVertexArrayObject => {
       const vao = gl.createVertexArray()!; gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, shape); this.on(p.a.aPos, 4, 28, 0); this.on(p.a.aNor, 3, 28, 16);
@@ -28,9 +28,9 @@ export class Paint {
     };
     this.sleeveVao = sleeveVao(this.sleeves); this.mirrorVao = sleeveVao(this.mirror);
     this.discVao = gl.createVertexArray()!; gl.bindVertexArray(this.discVao); buffer(gl, round); this.on(this.disc.a.aPos, 4, 16, 0);
-    this.boxVao = gl.createVertexArray()!; gl.bindVertexArray(this.boxVao); buffer(gl, glass); this.on(this.box.a.aPos, 3, 32, 0); this.on(this.box.a.aNor, 3, 32, 12); this.on(this.box.a.aEdge, 2, 32, 24);
+    this.boxVao = gl.createVertexArray()!; gl.bindVertexArray(this.boxVao); buffer(gl, glass); this.on(this.box.a.aPos, 3, 28, 0); this.on(this.box.a.aNor, 3, 28, 12); this.on(this.box.a.aEdge, 1, 28, 24);
     gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null);
-    for (const p of [this.sleeves, this.mirror, this.disc]) { p.use(); gl.uniform1i(p.u.uSmall, 0); gl.uniform1i(p.u.uBig, 1); gl.uniform1i(p.u.uWear, 2); }
+    for (const p of [this.sleeves, this.mirror, this.disc, this.box]) { p.use(); gl.uniform1i(p.u.uSmall, 0); gl.uniform1i(p.u.uBig, 1); gl.uniform1i(p.u.uWear, 2); }
   }
   private on(at: number, n: number, stride: number, from: number): void { const { gl } = this; gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, stride, from); }
   private room(p: Program): void {
@@ -70,7 +70,10 @@ export class Paint {
     this.glass(bin, 1); gl.bindVertexArray(null);
   }
   private glass(bin: Bin, flip: 1 | -1): void {
-    if (bin.box.x <= 0.01) return; const { gl } = this, p = this.box; this.room(p); gl.uniform1f(p.u.uFlip, flip); gl.uniform1f(p.u.uDown, (1 - bin.box.x) * 0.62); gl.uniform1f(p.u.uDim, 1 - 0.8 * bin.dim.x);
+    if (bin.box.x <= 0.01) return; const { gl } = this, p = this.box, s = bin.front; this.shelves(); this.room(p); gl.uniform1f(p.u.uFlip, flip); gl.uniform1f(p.u.uDown, (1 - bin.box.x) * 0.95); gl.uniform1f(p.u.uDim, 1 - 0.8 * bin.dim.x);
+    // How much of the front sleeve can be seen in the front wall: nothing while it is on its way, less when others stand in the gap before it.
+    const seen = s ? (1 - Math.min(1, s.flip.x * 4)) * (1 - Math.min(1, Math.max(0, s.out.x + s.wall.x) * 4)) * Math.max(0, s.up.x * 4 - 3) * (s.i ? 0.45 : 1) : 0, l = s?.look, t = l?.tones?.[0] ?? 0;
+    gl.uniform1f(p.u.uSeen, Math.max(0, seen)); if (s && l) { gl.uniform4f(p.u.uShow, Math.max(0, l.cover.layer), l.cover.layer < 0 ? 0 : s.shown, Math.max(0, l.large.layer), l.large.layer < 0 ? 0 : s.near); gl.uniform3f(p.u.uTone, ((t >> 16 & 255) / 255) ** 2.2, ((t >> 8 & 255) / 255) ** 2.2, ((t & 255) / 255) ** 2.2); }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(this.boxVao); gl.drawArrays(gl.TRIANGLES, 0, this.boxN); gl.depthMask(true); gl.disable(gl.BLEND);
   }
 }
