@@ -38,13 +38,13 @@ export function along(p: readonly number[], t: number): number {
 }
 /**
  * A sleeve in the crate. `u`: places behind the front, or below 0 how many have been flipped after this one. `f`: tipped over (0 standing, 1 in the gap).
- * `up`: risen out of the ground. `lift`: pulled up by the pointer.
+ * `up`: risen out of the ground. `lift`: pulled up by the pointer. `room`: how much space there is between them, 1 or less.
  */
-export function inCrate(o: Pose, u: number, f: number, up: number, lift: number): void {
+export function inCrate(o: Pose, u: number, f: number, up: number, lift: number, room: number): void {
   const back = Math.max(0, u), q = Math.max(0, -u), g = clamp(f), sunk = Math.max(0, q - FAN + 1);
   // The ones in the gap make room for the next: they lean further over, and the last ones go down for good.
   const a = (along(OVER_A, f) + g * (5.5 * Math.min(q, FAN))) * RAD + (slotLean(back) - slotLean(0)) * (1 - g), c = Math.cos(a), s = Math.sin(a);
-  const y = along(OVER_Y, f) + slotY(back) - g * (0.007 * q + 0.3 * sunk) - (1 - up) * 1.5, z = along(OVER_Z, f) + slotZ(back) + (Math.sin(slotLean(back)) - Math.sin(slotLean(0))) * (1 - g) + g * 0.043 * Math.min(q, FAN + 1);
+  const y = along(OVER_Y, f) + slotY(back) * room - g * (0.007 * q + 0.3 * sunk) - (1 - up) * 1.5, z = along(OVER_Z, f) + slotZ(back) * room + (Math.sin(slotLean(back)) - Math.sin(slotLean(0))) * (1 - g) + g * 0.043 * Math.min(q, FAN + 1);
   o.x = 0; o.y = y - c * (0.5 - lift); o.z = z - s * (0.5 - lift); o.a = a; o.b = 0; o.c = 0; o.r = 0; o.k = 1;
 }
 
@@ -58,7 +58,7 @@ export type Spot = { x: number; y: number; size: number };
 /** Where the pulled sleeve hangs. `open` 1: the disc is out and needs room to its right. 0: only the sleeve, a little larger, to read the back. */
 export function pulledSpot(o: Spot, w: number, h: number, wide: boolean, open: number): void {
   if (wide) { // to the right of the words, see the layout in the brief
-    const left = w * 0.41 + w * 0.02, right = w - clamp(w * 0.033, 20, 56), room = right - left, a = Math.min(h * 0.62, room / 1.54), b = Math.min(h * 0.7, room);
+    const left = w * 0.468, right = w - clamp(w * 0.033, 20, 56), room = right - left, a = Math.min(h * 0.57, room / 1.54), b = Math.min(h * 0.66, room);
     o.size = lerp(b, a, open); o.x = lerp(left + room * 0.5, left + (room - a * 1.54) / 2 + a / 2, open); o.y = h * 0.485;
   } else {
     const a = Math.min(w * 0.62, h * 0.36), b = Math.min(w * 0.9, h * 0.44);
