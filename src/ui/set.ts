@@ -67,8 +67,8 @@ function lengthOf(text: string): number {
   return n;
 }
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
-/** Where a text may be broken: after spaces, and in Japanese or Chinese between words. */
-const pieces = (text: string): string[] => text.split(/(?<=\s)/).flatMap((w) => (w.length > 7 && CJK.test(w) && typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(w)].map((s) => s.segment) : [w]));
+/** Where a text may be broken: after spaces, but no line starts with a slash, and in Japanese or Chinese between words. */
+const pieces = (text: string): string[] => text.split(/(?<=\s)(?!\/)/).flatMap((w) => (w.length > 7 && CJK.test(w) && typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(w)].map((s) => s.segment) : [w]));
 /** Breaks a text into `n` lines that are as equal as they can be, rather after a slash or a comma than elsewhere. null = it has not enough words. */
 export function breakUp(text: string, n: number, long: (s: string) => number = (s) => s.length): string[] | null {
   if (n === 1) return [text];
