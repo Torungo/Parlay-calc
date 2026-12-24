@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 	"strings"
+	"unicode"
 )
 
 // What makes a record a candidate, and how good it is for someone who digs for songs and samples.
@@ -48,14 +49,26 @@ func decade(y int) int {
 	return (y - 1940) / 10
 }
 
+// credit writes the names the way they stand on the cover. "大貫妙子 = Taeko Ohnuki" is one artist in two alphabets: the one I can read is enough.
 func credit(l []Credit) (s string, all []string) {
-	for i, c := range l {
+	var o []Credit
+	for _, c := range l {
 		if c.Name == "" {
 			continue
 		}
 		all = append(all, c.Name)
+		if n := len(o) - 1; n >= 0 && o[n].Join == "=" {
+			if !latin(o[n].Name) && latin(c.Name) {
+				o[n].Name = c.Name
+			}
+			o[n].Join = c.Join
+			continue
+		}
+		o = append(o, c)
+	}
+	for i, c := range o {
 		s += c.Name
-		if i < len(l)-1 {
+		if i < len(o)-1 {
 			switch j := c.Join; {
 			case j == "" || j == ",":
 				s += ", "
@@ -67,6 +80,19 @@ func credit(l []Credit) (s string, all []string) {
 		}
 	}
 	return strings.TrimSuffix(strings.TrimSpace(s), ","), all
+}
+
+// latin says that at least half of the letters are.
+func latin(s string) bool {
+	yes, no := 0, 0
+	for _, r := range s {
+		if unicode.Is(unicode.Latin, r) {
+			yes++
+		} else if unicode.IsLetter(r) {
+			no++
+		}
+	}
+	return yes > 0 && yes >= no
 }
 
 func kind(r *Release) string {
@@ -130,7 +156,7 @@ func candidate(r Release, f *facts) (*Candidate, string) {
 	if bits == 0 {
 		return nil, "no genre"
 	}
-	c := &Candidate{ID: r.ID, Master: r.Master, Artist: artist, Artists: all, Title: r.Title, Year: r.Year, Country: r.Country, Genres: bits, Styles: r.Styles, Label: r.Label, Catno: r.Catno, Kind: kind(&r), Desc: r.Desc, Tracks: r.Tracks, Versions: 1}
+	c := &Candidate{ID: r.ID, Master: r.Master, Artist: artist, Artists: all, Title: r.Title, Year: r.Year, Country: r.Country, Genres: bits, Styles: r.Styles, Label: plainName(r.Label), Catno: r.Catno, Kind: kind(&r), Desc: r.Desc, Tracks: r.Tracks, Versions: 1}
 	if strings.HasPrefix(c.Label, "Not On Label") {
 		c.Label = ""
 	}
@@ -168,8 +194,10 @@ func candidate(r Release, f *facts) (*Candidate, string) {
 		c.Home, c.HomeN[0] = f.names[h.c[best]], int(h.n[best])
 	}
 	foreign := c.Home != "" && c.Home != r.Country && c.HomeN[0] >= 3 && c.HomeN[0] >= 3*c.HomeN[1]
-	if foreign && r.Master == 0 {
-		return nil, "a local pressing of an artist from somewhere else"
+	if foreign {
+		if m := f.masters[r.Master]; r.Master == 0 || m != nil && m.in(f.numbers[c.Home]) {
+			return nil, "a local pressing of an artist from somewhere else"
+		}
 	}
 
 	s := worth/n + 0.9*jitter(r.ID)

@@ -6,14 +6,14 @@ import type { Feature, FeatureCollection, Geometry, Polygon } from 'geojson';
 import { feature } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import { COUNTRIES } from '../shared/countries';
-import { countryForShape, isMainShape } from '../shared/countries/shapes';
+import { countryAt, countryForShape, isMainShape } from '../shared/countries/shapes';
 
 const topology = JSON.parse(readFileSync(createRequire(import.meta.url).resolve('world-atlas/countries-50m.json'), 'utf8')) as Topology<{ countries: GeometryCollection<{ name: string }> }>;
 const shapes = (feature(topology, topology.objects.countries) as FeatureCollection<Geometry, { name: string }>).features;
 const polygons = (f: Feature<Geometry>): Polygon[] => (f.geometry.type === 'Polygon' ? [f.geometry] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates.map((coordinates) => ({ type: 'Polygon', coordinates })) : []);
 const DEG = 180 / Math.PI, out: Record<string, [number, number, number]> = {};
 for (const c of COUNTRIES) {
-  const parts = shapes.filter((f) => countryForShape(f.id, f.properties.name) === c.id && isMainShape(f.id, f.properties.name)).flatMap(polygons).map((p) => ({ p, a: geoArea(p), at: geoCentroid(p) })).sort((a, b) => b.a - a.a);
+  const parts = shapes.filter((f) => isMainShape(f.id, f.properties.name)).flatMap((f) => { const owner = countryForShape(f.id, f.properties.name); return owner === c.id || (owner === 'FR' && !c.shapeId) ? polygons(f).map((p) => ({ p, a: geoArea(p), at: geoCentroid(p) })).filter((x) => countryAt(owner, x.at[0], x.at[1]) === c.id) : []; }).sort((a, b) => b.a - a.a);
   if (!parts.length) { out[c.id] = [c.lon, c.lat, 0.1]; continue; }
   // The main land, and islands that are large or close by. Not French Guiana, not Alaska.
   const main = parts[0], sum = parts.reduce((n, x) => n + x.a, 0), scattered = main.a / sum < 0.45;

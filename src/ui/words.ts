@@ -2,7 +2,7 @@
 import { byId } from '@shared/countries';
 import { GENRES, words, type CountryId, type Filters, type Rec, type Track } from '@shared/types';
 
-const THE = new Set('AE BS CF DO GB GM KM MH MV NL PH SB SC US'.split(' '));
+const THE = new Set('AE BS CF DO FO GB GM KM MH MV NL PH SB SC US'.split(' '));
 export const inPlace = (id: CountryId): string => `in ${THE.has(id) ? 'the ' : ''}${byId[id].name}`;
 /** The sentence: what I am looking for. */
 export const sentence = (f: Filters, place: CountryId | null): [string, string, string] => [words.genre(f.genre), words.decade(f.decade), place ? inPlace(place) : 'anywhere'];

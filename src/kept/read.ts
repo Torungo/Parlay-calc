@@ -23,7 +23,7 @@ export function rec(v: unknown): Rec {
   const r = obj(v, 'A record'), tones = Array.isArray(r.tones) && r.tones.length === 3 && r.tones.every((t) => int(t, 0, 0xffffff) !== null) ? r.tones as unknown as Tones : null;
   return {
     id: int(r.id, 1, 1e12) ?? no('A record has no number in this file.'), artist: text(r.artist, 'An artist'), title: text(r.title, 'A title'), year: int(r.year, 1850, 2100), country: typeof r.country === 'string' && /^[A-Z]{2}$/.test(r.country) ? r.country : '',
-    place: textOr(r.place, 120), genres: int(r.genres, 0, 0x7fff) ?? 0, label: textOr(r.label), catno: textOr(r.catno, 200), kind: textOr(r.kind, 60), video: video(r.video), spare: video(r.spare), crop: int(r.crop, 0, 1e9), tones,
+    place: textOr(r.place, 120), genres: int(r.genres, 0, 0x7fff) ?? 0, label: textOr(r.label), catno: textOr(r.catno, 200), kind: textOr(r.kind, 60), video: video(r.video), spare: video(r.spare), by: textOr(r.by), crop: int(r.crop, 0, 1e9), tones,
   };
 }
 export const crate = (v: unknown): MyCrate => { const c = obj(v, 'A crate'); return { id: id(c.id, 'A crate'), name: text(c.name, 'The name of a crate', 80).trim() || 'Crate', color: typeof c.color === 'string' && COLOR.test(c.color) ? c.color : '#c2602f', createdAt: date(c.createdAt) }; };

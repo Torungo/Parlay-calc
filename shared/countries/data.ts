@@ -4,7 +4,10 @@ type Region = Country['region'];
 /** id, name, official, capital, region, lon, lat, shapeId, neighbours, Discogs names, search words, dot */
 type Row = [string, string, string, string, Region, number, number, string | null, string, string[], string[], 1?];
 
-/** 197 rows: 193 UN members, 2 observers, Kosovo and Taiwan. Territories Discogs lists on its own are attached to their sovereign state. */
+/**
+ * 193 UN members, 2 observers, Kosovo and Taiwan, and 13 places that are no states but have made records of their own for decades. Other
+ * territories Discogs lists by themselves are attached to their sovereign state.
+ */
 const ROWS: Row[] = [
   // ---- Africa ----
   ['DZ', 'Algeria', "People's Democratic Republic of Algeria", 'Algiers', 'Africa', 2.6, 28.2, '012', 'TN LY NE ML MR MA', ['Algeria'], ['Algérie', 'Algerian', 'Dzayer', 'الجزائر']],
@@ -69,7 +72,7 @@ const ROWS: Row[] = [
   ['BB', 'Barbados', 'Barbados', 'Bridgetown', 'Americas', -59.55, 13.18, '052', 'LC VC', ['Barbados'], ['Bajan', 'Barbadian'], 1],
   ['BZ', 'Belize', 'Belize', 'Belmopan', 'Americas', -88.7, 17.2, '084', 'MX GT', ['Belize'], ['Belizean', 'British Honduras', 'Belice']],
   ['BO', 'Bolivia', 'Plurinational State of Bolivia', 'Sucre', 'Americas', -64.6, -16.7, '068', 'PE CL AR PY BR', ['Bolivia'], ['Bolivian', 'Boliviano', 'La Paz']],
-  ['BR', 'Brazil', 'Federative Republic of Brazil', 'Brasília', 'Americas', -53, -10.6, '076', 'UY AR PY BO PE CO VE GY SR', ['Brazil'], ['Brasil', 'Brazilian', 'Brasileiro', 'Rio de Janeiro', 'São Paulo']],
+  ['BR', 'Brazil', 'Federative Republic of Brazil', 'Brasília', 'Americas', -53, -10.6, '076', 'UY AR PY BO PE CO VE GY SR GF', ['Brazil'], ['Brasil', 'Brazilian', 'Brasileiro', 'Rio de Janeiro', 'São Paulo']],
   ['CA', 'Canada', 'Canada', 'Ottawa', 'Americas', -103, 57, '124', 'US', ['Canada'], ['Canadian', 'Québec', 'Quebec', 'Montreal', 'Toronto']],
   ['CL', 'Chile', 'Republic of Chile', 'Santiago', 'Americas', -71.2, -33.5, '152', 'PE BO AR', ['Chile'], ['Chilean', 'Chileno', 'Chili']],
   ['CO', 'Colombia', 'Republic of Colombia', 'Bogotá', 'Americas', -73, 3.9, '170', 'PA VE BR PE EC', ['Colombia'], ['Colombian', 'Colombiano', 'Columbia', 'Medellín']],
@@ -93,9 +96,9 @@ const ROWS: Row[] = [
   ['KN', 'Saint Kitts and Nevis', 'Federation of Saint Christopher and Nevis', 'Basseterre', 'Americas', -62.75, 17.33, '659', 'AG', ['Saint Kitts and Nevis'], ['St Kitts and Nevis', 'St. Kitts', 'Nevis', 'Saint Christopher', 'Kittitian'], 1],
   ['LC', 'Saint Lucia', 'Saint Lucia', 'Castries', 'Americas', -60.97, 13.9, '662', 'VC BB DM', ['Saint Lucia'], ['St Lucia', 'St. Lucia', 'Saint Lucian'], 1],
   ['VC', 'Saint Vincent and the Grenadines', 'Saint Vincent and the Grenadines', 'Kingstown', 'Americas', -61.19, 13.25, '670', 'LC GD BB', ['Saint Vincent and the Grenadines'], ['St Vincent', 'St. Vincent', 'Grenadines', 'Vincentian'], 1],
-  ['SR', 'Suriname', 'Republic of Suriname', 'Paramaribo', 'Americas', -55.9, 4.2, '740', 'GY BR', ['Suriname'], ['Surinam', 'Surinamese', 'Dutch Guiana', 'Kaseko']],
+  ['SR', 'Suriname', 'Republic of Suriname', 'Paramaribo', 'Americas', -55.9, 4.2, '740', 'GY BR GF', ['Suriname'], ['Surinam', 'Surinamese', 'Dutch Guiana', 'Kaseko']],
   ['TT', 'Trinidad and Tobago', 'Republic of Trinidad and Tobago', 'Port of Spain', 'Americas', -61.27, 10.42, '780', 'GD VE', ['Trinidad & Tobago'], ['Trinidad', 'Tobago', 'Trinidadian', 'Trini', 'T&T'], 1],
-  ['US', 'United States', 'United States of America', 'Washington, D.C.', 'Americas', -98.5, 39.5, '840', 'CA MX', ['US', 'Puerto Rico', 'Virgin Islands', 'Guam', 'American Samoa', 'Northern Mariana Islands', 'Wake Island'], ['USA', 'U.S.A.', 'America', 'American', 'Estados Unidos', 'Hawaii', 'New York', 'Boricua', 'US Virgin Islands', 'United States of America']],
+  ['US', 'United States', 'United States of America', 'Washington, D.C.', 'Americas', -98.5, 39.5, '840', 'CA MX', ['US', 'Virgin Islands', 'Guam', 'American Samoa', 'Northern Mariana Islands', 'Wake Island'], ['USA', 'U.S.A.', 'America', 'American', 'Estados Unidos', 'Hawaii', 'New York', 'US Virgin Islands', 'United States of America']],
   ['UY', 'Uruguay', 'Oriental Republic of Uruguay', 'Montevideo', 'Americas', -56, -32.8, '858', 'BR AR', ['Uruguay'], ['Uruguayan', 'Uruguayo']],
   ['VE', 'Venezuela', 'Bolivarian Republic of Venezuela', 'Caracas', 'Americas', -66.2, 7.2, '862', 'CO BR GY', ['Venezuela'], ['Venezuelan', 'Venezolano']],
 
@@ -108,7 +111,7 @@ const ROWS: Row[] = [
   ['BT', 'Bhutan', 'Kingdom of Bhutan', 'Thimphu', 'Asia', 90.4, 27.4, '064', 'IN CN', ['Bhutan'], ['Bhutanese', 'Druk Yul']],
   ['BN', 'Brunei', 'Nation of Brunei, Abode of Peace', 'Bandar Seri Begawan', 'Asia', 114.6, 4.5, '096', 'MY', ['Brunei'], ['Brunei Darussalam', 'Bruneian']],
   ['KH', 'Cambodia', 'Kingdom of Cambodia', 'Phnom Penh', 'Asia', 104.9, 12.7, '116', 'TH LA VN', ['Cambodia'], ['Kampuchea', 'Khmer', 'Cambodge', 'Cambodian', 'កម្ពុជា']],
-  ['CN', 'China', "People's Republic of China", 'Beijing', 'Asia', 103.5, 35.6, '156', 'RU MN KZ KG TJ AF PK IN NP BT MM LA VN KP', ['China', 'Hong Kong', 'Macau'], ['PRC', 'Zhongguo', 'Chinese', '中国', '香港', 'Macao', 'Shanghai', 'Tibet', 'Cantopop']],
+  ['CN', 'China', "People's Republic of China", 'Beijing', 'Asia', 103.5, 35.6, '156', 'RU MN KZ KG TJ AF PK IN NP BT MM LA VN KP HK', ['China', 'Macau'], ['PRC', 'Zhongguo', 'Chinese', '中国', 'Macao', 'Shanghai', 'Tibet']],
   ['GE', 'Georgia', 'Georgia', 'Tbilisi', 'Asia', 43.6, 42.1, '268', 'RU AZ AM TR', ['Georgia', 'Abkhazia'], ['Sakartvelo', 'Georgian', 'საქართველო', 'Gruzia']],
   ['IN', 'India', 'Republic of India', 'New Delhi', 'Asia', 78.9, 22.6, '356', 'PK CN NP BT BD MM', ['India'], ['Bharat', 'Indian', 'Hindustan', 'भारत', 'Bollywood', 'Bombay', 'Mumbai', 'Calcutta', 'British India']],
   ['ID', 'Indonesia', 'Republic of Indonesia', 'Jakarta', 'Asia', 113.4, -1.2, '360', 'MY TL PG', ['Indonesia'], ['Indonesian', 'Java', 'Bali', 'Sumatra', 'Batavia', 'Netherlands East Indies']],
@@ -160,10 +163,10 @@ const ROWS: Row[] = [
   ['HR', 'Croatia', 'Republic of Croatia', 'Zagreb', 'Europe', 16.2, 45.5, '191', 'SI HU RS BA ME', ['Croatia'], ['Hrvatska', 'Croatian', 'Jugoton']],
   ['CY', 'Cyprus', 'Republic of Cyprus', 'Nicosia', 'Europe', 33, 34.95, '196', 'TR SY LB', ['Cyprus'], ['Cypriot', 'Kypros', 'Kibris', 'Northern Cyprus', 'Κύπρος']],
   ['CZ', 'Czechia', 'Czech Republic', 'Prague', 'Europe', 15.4, 49.8, '203', 'DE PL SK AT', ['Czech Republic'], ['Czech Republic', 'Česko', 'Cesko', 'Czech', 'Moravia']],
-  ['DK', 'Denmark', 'Kingdom of Denmark', 'Copenhagen', 'Europe', 9.3, 56, '208', 'DE', ['Denmark', 'Faroe Islands', 'Greenland'], ['Danmark', 'Danish', 'Faroes', 'Føroyar', 'Kalaallit Nunaat', 'Faeroe Islands']],
+  ['DK', 'Denmark', 'Kingdom of Denmark', 'Copenhagen', 'Europe', 9.3, 56, '208', 'DE', ['Denmark'], ['Danmark', 'Danish', 'Dansk']],
   ['EE', 'Estonia', 'Republic of Estonia', 'Tallinn', 'Europe', 25.8, 58.7, '233', 'RU LV', ['Estonia'], ['Eesti', 'Estonian']],
   ['FI', 'Finland', 'Republic of Finland', 'Helsinki', 'Europe', 26.2, 63.2, '246', 'SE NO RU', ['Finland'], ['Suomi', 'Finnish', 'Åland']],
-  ['FR', 'France', 'French Republic', 'Paris', 'Europe', 2.5, 46.7, '250', 'BE LU DE CH IT MC ES AD', ['France', 'Reunion', 'Guadeloupe', 'Martinique', 'French Guiana', 'Mayotte', 'French Polynesia', 'New Caledonia', 'Saint Pierre and Miquelon', 'Wallis and Futuna'], ['French', 'Français', 'La Réunion', 'Tahiti', 'Guyane', 'Antilles', 'Zouk', 'Corsica']],
+  ['FR', 'France', 'French Republic', 'Paris', 'Europe', 2.5, 46.7, '250', 'BE LU DE CH IT MC ES AD', ['France', 'Mayotte', 'Saint Pierre and Miquelon', 'Wallis and Futuna'], ['French', 'Français', 'Corsica']],
   ['DE', 'Germany', 'Federal Republic of Germany', 'Berlin', 'Europe', 10.3, 51.1, '276', 'DK PL CZ AT CH FR LU BE NL', ['Germany'], ['Deutschland', 'German', 'West Germany', 'East Germany', 'GDR', 'DDR', 'Alemania', 'Allemagne', 'Krautrock']],
   ['GR', 'Greece', 'Hellenic Republic', 'Athens', 'Europe', 22.4, 39.2, '300', 'AL MK BG TR', ['Greece'], ['Hellas', 'Ellada', 'Greek', 'Ελλάδα', 'Rebetiko']],
   ['HU', 'Hungary', 'Hungary', 'Budapest', 'Europe', 19.3, 47.1, '348', 'AT SK UA RO RS HR SI', ['Hungary'], ['Magyarország', 'Magyar', 'Hungarian']],
@@ -179,7 +182,7 @@ const ROWS: Row[] = [
   ['MD', 'Moldova', 'Republic of Moldova', 'Chișinău', 'Europe', 28.6, 47.2, '498', 'RO UA', ['Moldova, Republic of'], ['Moldavia', 'Moldovan', 'Bessarabia', 'Transnistria', 'Kishinev']],
   ['MC', 'Monaco', 'Principality of Monaco', 'Monaco', 'Europe', 7.41, 43.74, '492', 'FR', ['Monaco'], ['Monégasque', 'Monte Carlo'], 1],
   ['ME', 'Montenegro', 'Montenegro', 'Podgorica', 'Europe', 19.25, 42.8, '499', 'HR BA RS XK AL', ['Montenegro'], ['Crna Gora', 'Montenegrin']],
-  ['NL', 'Netherlands', 'Kingdom of the Netherlands', 'Amsterdam', 'Europe', 5.6, 52.3, '528', 'BE DE', ['Netherlands', 'Curaçao', 'Aruba', 'Sint Maarten'], ['Holland', 'Dutch', 'Nederland', 'The Netherlands', 'Curacao', 'Bonaire', 'St Maarten', 'Nederbeat']],
+  ['NL', 'Netherlands', 'Kingdom of the Netherlands', 'Amsterdam', 'Europe', 5.6, 52.3, '528', 'BE DE', ['Netherlands', 'Sint Maarten'], ['Holland', 'Dutch', 'Nederland', 'The Netherlands', 'Bonaire', 'St Maarten', 'Nederbeat']],
   ['MK', 'North Macedonia', 'Republic of North Macedonia', 'Skopje', 'Europe', 21.7, 41.6, '807', 'XK RS BG GR AL', ['Macedonia'], ['Macedonia', 'Macedonian', 'FYROM', 'Северна Македонија']],
   ['NO', 'Norway', 'Kingdom of Norway', 'Oslo', 'Europe', 9, 61.3, '578', 'SE FI RU', ['Norway'], ['Norge', 'Noreg', 'Norwegian', 'Svalbard']],
   ['PL', 'Poland', 'Republic of Poland', 'Warsaw', 'Europe', 19.3, 52.1, '616', 'DE CZ SK UA BY LT RU', ['Poland'], ['Polska', 'Polish', 'Muza']],
@@ -194,7 +197,7 @@ const ROWS: Row[] = [
   ['SE', 'Sweden', 'Kingdom of Sweden', 'Stockholm', 'Europe', 15.6, 62.3, '752', 'NO FI', ['Sweden'], ['Sverige', 'Swedish']],
   ['CH', 'Switzerland', 'Swiss Confederation', 'Bern', 'Europe', 8.1, 46.8, '756', 'DE FR IT AT LI', ['Switzerland'], ['Schweiz', 'Suisse', 'Svizzera', 'Swiss', 'Helvetia']],
   ['UA', 'Ukraine', 'Ukraine', 'Kyiv', 'Europe', 31.2, 49, '804', 'PL SK HU RO MD RU BY', ['Ukraine'], ['Україна', 'Ukraina', 'Ukrainian', 'Kiev', 'The Ukraine']],
-  ['GB', 'United Kingdom', 'United Kingdom of Great Britain and Northern Ireland', 'London', 'Europe', -1.8, 53, '826', 'IE', ['UK', 'Bermuda', 'Isle Of Man', 'Cayman Islands', 'Guernsey', 'Jersey', 'Gibraltar', 'British Virgin Islands', 'Anguilla', 'Montserrat', 'Turks and Caicos Islands', 'Falkland Islands', 'Pitcairn Islands'], ['UK', 'Great Britain', 'Britain', 'British', 'England', 'English', 'Scotland', 'Wales', 'Northern Ireland', 'London', 'Malvinas']],
+  ['GB', 'United Kingdom', 'United Kingdom of Great Britain and Northern Ireland', 'London', 'Europe', -1.8, 53, '826', 'IE', ['UK', 'Isle Of Man', 'Cayman Islands', 'Guernsey', 'Jersey', 'Gibraltar', 'British Virgin Islands', 'Anguilla', 'Montserrat', 'Turks and Caicos Islands', 'Falkland Islands', 'Pitcairn Islands'], ['UK', 'Great Britain', 'Britain', 'British', 'England', 'English', 'Scotland', 'Wales', 'Northern Ireland', 'London', 'Malvinas']],
   ['VA', 'Vatican City', 'Vatican City State', 'Vatican City', 'Europe', 12.45, 41.9, '336', 'IT', ['Vatican City'], ['Vatican', 'Holy See', 'Città del Vaticano'], 1],
 
   // ---- Oceania ----
@@ -212,6 +215,20 @@ const ROWS: Row[] = [
   ['TO', 'Tonga', 'Kingdom of Tonga', "Nuku'alofa", 'Oceania', -175.2, -21.17, '776', 'FJ WS', ['Tonga'], ['Tongan', 'Friendly Islands'], 1],
   ['TV', 'Tuvalu', 'Tuvalu', 'Funafuti', 'Oceania', 179.2, -8.52, null, 'FJ KI WS', ['Tuvalu'], ['Ellice Islands', 'Tuvaluan', 'Funafuti'], 1],
   ['VU', 'Vanuatu', 'Republic of Vanuatu', 'Port Vila', 'Oceania', 166.85, -15.35, '548', 'SB FJ', ['Vanuatu'], ['New Hebrides', 'Nouvelles-Hébrides', 'Ni-Vanuatu'], 1],
+  // ---- Places with music of their own ----
+  ['PR', 'Puerto Rico', 'Commonwealth of Puerto Rico', 'San Juan', 'Americas', -66.45, 18.22, '630', 'DO US', ['Puerto Rico'], ['Boricua', 'Puerto Rican', 'Borinquen', 'Bomba', 'Plena']],
+  ['GP', 'Guadeloupe', 'Department of Guadeloupe', 'Basse-Terre', 'Americas', -61.45, 16.2, null, 'MQ DM AG', ['Guadeloupe'], ['Guadeloupean', 'Gwoka', 'Antilles', 'Zouk'], 1],
+  ['MQ', 'Martinique', 'Territorial Collectivity of Martinique', 'Fort-de-France', 'Americas', -61, 14.65, null, 'GP DM LC', ['Martinique'], ['Martinican', 'Biguine', 'Antilles', 'Zouk'], 1],
+  ['GF', 'French Guiana', 'Territorial Collectivity of French Guiana', 'Cayenne', 'Americas', -53.1, 3.9, null, 'BR SR', ['French Guiana'], ['Guyane', 'Guyane française']],
+  ['CW', 'Curaçao', 'Country of Curaçao', 'Willemstad', 'Americas', -68.97, 12.17, '531', 'AW VE', ['Curaçao'], ['Curacao', 'Curaçaoan', 'Tumba', 'Papiamentu'], 1],
+  ['AW', 'Aruba', 'Country of Aruba', 'Oranjestad', 'Americas', -69.97, 12.51, '533', 'CW VE', ['Aruba'], ['Aruban', 'Papiamento'], 1],
+  ['BM', 'Bermuda', 'Bermuda', 'Hamilton', 'Americas', -64.75, 32.31, '060', 'BS US', ['Bermuda'], ['Bermudian', 'Bermudas'], 1],
+  ['GL', 'Greenland', 'Greenland', 'Nuuk', 'Americas', -41.4, 74.3, '304', 'IS CA', ['Greenland'], ['Kalaallit Nunaat', 'Grønland', 'Greenlandic']],
+  ['HK', 'Hong Kong', 'Hong Kong Special Administrative Region', 'Hong Kong', 'Asia', 114.13, 22.38, '344', 'CN', ['Hong Kong'], ['香港', 'Cantopop', 'Hongkong', 'Kowloon'], 1],
+  ['FO', 'Faroe Islands', 'Faroe Islands', 'Tórshavn', 'Europe', -6.95, 62.1, '234', 'IS GB NO', ['Faroe Islands'], ['Faroes', 'Føroyar', 'Faeroe Islands', 'Faroese'], 1],
+  ['RE', 'Réunion', 'Department of Réunion', 'Saint-Denis', 'Africa', 55.53, -21.13, null, 'MU MG', ['Reunion'], ['La Réunion', 'Reunion', 'Maloya', 'Séga'], 1],
+  ['PF', 'French Polynesia', 'French Polynesia', 'Papeete', 'Oceania', -149.45, -17.67, '258', 'KI WS', ['French Polynesia'], ['Tahiti', 'Tahitian', 'Polynésie française'], 1],
+  ['NC', 'New Caledonia', 'New Caledonia', 'Nouméa', 'Oceania', 165.5, -21.3, '540', 'VU AU', ['New Caledonia'], ['Nouvelle-Calédonie', 'Kanaky', 'Kaneka']],
 ];
 
 type Past = { name: string; shared: boolean; lands: [ids: string, from: number, to: number][] };
@@ -245,7 +262,7 @@ export const PAST: Past[] = [
   { name: 'Indochina', shared: true, lands: [['VN KH LA', 1887, 1954]] },
   { name: 'Dutch East Indies', shared: false, lands: [['ID', 1816, 1949]] },
   { name: 'Korea (pre-1945)', shared: true, lands: [['KR KP', 1897, 1945]] },
-  { name: 'Netherlands Antilles', shared: false, lands: [['NL', 1954, 2010]] },
+  { name: 'Netherlands Antilles', shared: true, lands: [['CW', 1954, 2010], ['AW', 1954, 1986]] },
 ];
 
 /** Discogs names that mean several countries, or none. They are nobody's records on this map. */
@@ -257,11 +274,11 @@ export const REGION_NAMES: string[] = [
   'UK & Germany', 'Africa', 'Central America', 'North & South America', 'UK, Europe & Israel', 'Antarctica', 'Hong Kong & Thailand', 'South Pacific',
 ];
 
-const OBSERVERS = new Set(['VA', 'PS']), OTHERS = new Set(['XK', 'TW']);
+const OBSERVERS = new Set(['VA', 'PS']), OTHERS = new Set(['XK', 'TW']), PLACES = new Set('PR GP MQ GF CW AW BM GL HK FO RE PF NC'.split(' '));
 const past = new Map<string, Country['historical']>();
 for (const p of PAST) for (const [ids, from, to] of p.lands) for (const id of ids.split(' ')) past.set(id, [...(past.get(id) ?? []), { name: p.name, from, to, shared: p.shared }]);
 
 export const COUNTRIES: Country[] = ROWS.map(([id, name, official, capital, region, lon, lat, shapeId, near, discogs, aliases, dot]): Country => ({
-  id, name, official, capital, region, status: OBSERVERS.has(id) ? 'observer' : OTHERS.has(id) ? 'other' : 'member',
+  id, name, official, capital, region, status: OBSERVERS.has(id) ? 'observer' : OTHERS.has(id) ? 'other' : PLACES.has(id) ? 'place' : 'member',
   aliases, discogs, historical: (past.get(id) ?? []).sort((a, b) => b.to - a.to), neighbors: near.split(' '), shapeId, lon, lat, dot: dot === 1,
 })).sort((a, b) => a.name.localeCompare(b.name, 'en'));

@@ -122,6 +122,9 @@ func TestCredit(t *testing.T) {
 		{[]Credit{{1, "A", ","}, {2, "B", "&"}, {3, "C", ""}}, "A, B & C"},
 		{[]Credit{{1, "A", ""}, {2, "B", ""}}, "A, B"},
 		{[]Credit{{1, "A", ", Con"}, {2, "B", ","}}, "A, Con B"},
+		{[]Credit{{1, "大貫妙子", "="}, {1, "Taeko Ohnuki", "&"}, {2, "B", ""}}, "Taeko Ohnuki & B"},
+		{[]Credit{{1, "Tilahun Gessese", "="}, {1, "ጥላሁን ገሠሠ", ""}}, "Tilahun Gessese"},
+		{[]Credit{{1, "ארץ", "="}, {1, "ארץ", ""}}, "ארץ"},
 	} {
 		if s, _ := credit(x.l); s != x.s {
 			t.Errorf("%q, want %q", s, x.s)
@@ -150,8 +153,21 @@ func TestHome(t *testing.T) {
 	}
 }
 
+func TestSeveral(t *testing.T) {
+	for _, s := range []string{"Europe", "UK & Europe", "USA, Canada & UK", ""} {
+		if !several(s) {
+			t.Error(s)
+		}
+	}
+	for _, s := range []string{"Trinidad & Tobago", "Panama", "Bosnia & Herzegovina", "Saint Vincent And The Grenadines"} {
+		if several(s) {
+			t.Error(s)
+		}
+	}
+}
+
 func TestCandidate(t *testing.T) {
-	f := &facts{masters: map[uint32]*master{99: {n: 4, first: 1971, last: 2009}, 50: {n: 2, first: 1980, last: 1980, video: [2]Video{{"otherPress0", "x"}}}}, homes: map[uint32]*home{7: {c: [3]uint16{1, 0}, n: [3]uint16{9, 1}}}, names: []string{"Panama", "US"}, numbers: map[string]uint16{"Panama": 0, "US": 1}}
+	f := &facts{masters: map[uint32]*master{99: {n: 4, first: 1971, last: 2009}, 98: {n: 2, where: [6]uint16{1, 2}}, 97: {n: 2, where: [6]uint16{1, 9}}, 50: {n: 2, first: 1980, last: 1980, video: [2]Video{{"otherPress0", "x"}}}}, homes: map[uint32]*home{7: {c: [3]uint16{1, 0}, n: [3]uint16{9, 1}}}, names: []string{"Panama", "US"}, numbers: map[string]uint16{"Panama": 0, "US": 1}}
 	base := func(g func(r *Release)) Release {
 		r := read(one)
 		g(&r)
@@ -167,6 +183,8 @@ func TestCandidate(t *testing.T) {
 		"bootleg":         {base(func(r *Release) { r.Desc = append(r.Desc, "Unofficial Release") }), "a copy: Unofficial Release"},
 		"various":         {base(func(r *Release) { r.Artists[0].ID = 194 }), "various or unknown artists"},
 		"pressed locally": {base(func(r *Release) { r.Master = 0; r.Artists[0].ID = 7 }), "a local pressing of an artist from somewhere else"},
+		"pressed at home": {base(func(r *Release) { r.Master = 98; r.Artists[0].ID = 7 }), "a local pressing of an artist from somewhere else"},
+		"only made here":  {base(func(r *Release) { r.Master = 97; r.Artists[0].ID = 7 }), ""},
 	} {
 		if _, no := candidate(x.r, f); no != x.no {
 			t.Errorf("%s: %q", name, no)

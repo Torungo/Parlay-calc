@@ -17,7 +17,7 @@ const current = new Map<string, CountryId>();
 for (const c of COUNTRIES) for (const n of c.discogs) current.set(n, c.id);
 
 /**
- * Which of the 197 countries a Discogs country text belongs to. Region names ("Europe") and unknown text give null.
+ * Which country a Discogs country text belongs to. Region names ("Europe") and unknown text give null.
  * A state that split up goes to its main successor (USSR to Russia, Czechoslovakia to Czechia), or, when `year` is given,
  * to the only country still in it that year.
  */

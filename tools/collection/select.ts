@@ -28,7 +28,27 @@ const SPOKEN: Record<string, string> = { USSR: 'Soviet Union', 'German Democrati
 export function placeOf(r: Pick<Row, 'c' | 'y' | 'l'>): { country: CountryId; place: string | null } | null {
   const seat = SEATS[r.c]?.find(([re]) => re.test(r.l ?? ''))?.[1], country = seat ?? countryForDiscogsName(r.c, r.y ?? null);
   if (!country || !byId[country]) return null;
-  return { country, place: byId[country].discogs.includes(r.c) ? null : SPOKEN[r.c] ?? r.c };
+  return { country, place: byId[country].discogs[0] === r.c ? null : SPOKEN[r.c] ?? r.c };
+}
+/** Two states at the same time, now one country. Each gets its share, or the larger one fills the crate. */
+const BESIDE = 'German Democratic Republic (GDR)';
+
+/** Speeches and marches of the Nazis, and the bands that miss them. The catalog has them, because it has everything. */
+const NAZI = /\b(adolf hitler|jose(ph|f) goebbels|hermann göring|heinrich himmler|horst[- ]wessel|waffen[- ]ss|leibstandarte|nsdap|reichsparteitag|white power)\b/i, BANDS = /^(skrewdriver|landser|störkraft|endstufe|brutal attack|no remorse|rahowa|kraftschlag|stahlgewitter|noie werte)$/i;
+/** Titles that are only there to insult. What Black artists call their own songs is theirs. */
+const SLUR = /\b(darkies|darkey|coons?|pickaninn\w*|sambo)\b|\bnigger/i, THEIRS = new Set('US JM BB TT PR GY BS BM BZ GD LC VC DM AG KN NG GH ZA'.split(' '));
+export const unwanted = (r: Row, country: CountryId): boolean => NAZI.test(`${r.a} ${r.t}`) || BANDS.test(r.a) || (r.l === 'Rock-O-Rama Records' && (r.y ?? 9999) > 1983) || (!THEIRS.has(country) && SLUR.test(`${r.a} ${r.t}`));
+
+const share = (s: string): number => { const l = s.match(/\p{L}/gu)?.length ?? 0; return l ? (s.match(/\p{Script=Latin}/gu)?.length ?? 0) / l : 0; };
+/** "رق الحبيب = Raqa Lhabib" is one name in two alphabets, and only one of them fits the big letters. Each side of a single for itself. */
+export const readable = (s: string): string => s.split(/ \/ /).map((side) => { const all = side.split(/ = /); return all.find((x) => share(x) >= 0.5) ?? all[0]; }).join(' / ');
+/** Not more than this many letters, cut between two words. */
+const cut = (s: string, most: number): string => { if (s.length <= most) return s; const t = s.slice(0, most), at = Math.max(t.lastIndexOf(' '), t.lastIndexOf('/')); return `${(at > most * 0.6 ? t.slice(0, at) : t).replace(/[\s,/(\[-]+$/, '')}…`; };
+/** Everybody who played on a session does not fit on a sleeve. `by`: the name to look for, when there are more. */
+export function named(r: Pick<Row, 'a' | 'as'>): { artist: string; by: string | null } {
+  if (r.as.length < 3) return { artist: cut(r.a, 90), by: null };
+  const [a, b] = r.as.map((n) => n.trim()); if (r.a.length <= 48) return { artist: r.a, by: a };
+  return { artist: `${cut(a.length + b.length < 34 && a !== b ? `${a}, ${b}` : a, 60)} and others`, by: a };
 }
 /** How many records a country gets. It grows with what there is, but slowly: half a million American records do not make a crate a hundred times better. */
 export const target = (own: number): number => Math.round(Math.min(own, Math.max(60, Math.min(2400, 60 * own ** 0.36))));
@@ -72,14 +92,14 @@ export function choose(rows: Row[], size: number, songs: Songs): { chosen: Row[]
   return { chosen, repeats };
 }
 export const toRec = (r: Row, country: CountryId, place: string | null): Rec => ({
-  id: r.id, artist: r.a, title: r.t, year: r.y ?? null, country, place, genres: r.g, label: r.l || null, catno: r.n || null, kind: r.k || null, video: r.v?.[0]?.[0] ?? null, spare: r.v?.[1]?.[0] ?? null, crop: null, tones: null,
+  id: r.id, ...named(r), title: cut(readable(r.t), 110), year: r.y ?? null, country, place, genres: r.g, label: r.l || null, catno: r.n || null, kind: r.k || null, video: r.v?.[0]?.[0] ?? null, spare: r.v?.[1]?.[0] ?? null, crop: null, tones: null,
 });
 
 function main([from, to, source]: string[]): void {
-  const list = JSON.parse(readFileSync(join(from, 'candidates.json'), 'utf8')) as List, rows = new Map<CountryId, { r: Row; place: string | null }[]>(), own = new Map<CountryId, number[]>(), world = new Array<number>(16).fill(0), lost: Record<string, number> = {};
+  const list = JSON.parse(readFileSync(join(from, 'candidates.json'), 'utf8')) as List, rows = new Map<CountryId, { r: Row; place: string | null }[]>(), own = new Map<CountryId, number[]>(), world = new Array<number>(16).fill(0), lost: Record<string, number> = {}; let left = 0;
   for (const f of list.countries) {
     const lines = readFileSync(join(from, f.file), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Row), share = new Map<CountryId, number>();
-    for (const r of lines) { const p = placeOf(r); if (!p) { lost[r.c] = (lost[r.c] ?? 0) + 1; continue; } share.set(p.country, (share.get(p.country) ?? 0) + 1); const l = rows.get(p.country); if (l) l.push({ r, place: p.place }); else rows.set(p.country, [{ r, place: p.place }]); }
+    for (const r of lines) { const p = placeOf(r); if (!p) { lost[r.c] = (lost[r.c] ?? 0) + 1; continue; } if (unwanted(r, p.country)) { left++; continue; } share.set(p.country, (share.get(p.country) ?? 0) + 1); const l = rows.get(p.country); if (l) l.push({ r, place: p.place }); else rows.set(p.country, [{ r, place: p.place }]); }
     f.own.forEach((n, i) => { world[i] += n; });
     for (const [id, n] of share) { const o = own.get(id) ?? new Array<number>(16).fill(0); f.own.forEach((x, i) => { o[i] += x * n / lines.length; }); own.set(id, o); }
   }
@@ -87,17 +107,23 @@ function main([from, to, source]: string[]): void {
   const songs = new Songs(), index: CollectionIndex = { source, made: new Date().toISOString().slice(0, 10), countries: {} }, report: Record<string, unknown>[] = []; let bytes = 0;
   const write = (name: string, v: unknown) => { const s = JSON.stringify(v); bytes += s.length; writeFileSync(join(to, name), s); };
   for (const [id, l] of [...rows].sort((a, b) => a[1].length - b[1].length)) {
-    const o = own.get(id)!, size = target(o[15]), { chosen, repeats } = choose(l.map((x) => x.r), size, songs), places = new Map(l.map((x) => [x.r.id, x.place])), recs = chosen.map((r) => toRec(r, id, places.get(r.id) ?? null));
+    const o = own.get(id)!, size = target(o[15]), all = l.map((x) => x.r), beside = all.filter((r) => r.c === BESIDE);
+    let { chosen, repeats } = beside.length ? { chosen: [] as Row[], repeats: 0 } : choose(all, size, songs);
+    if (beside.length) { // both in turn, so that the best of both come first
+      const main = all.filter((r) => r.c !== BESIDE), a = target(beside.length), b = target(o[15] - beside.length), x = choose(beside, Math.round((size * a) / (a + b)), songs), y = choose(main, Math.round((size * b) / (a + b)), songs), at = (k: { chosen: Row[] }) => k.chosen.map((r, i) => [(i + 0.5) / k.chosen.length, r] as const);
+      chosen = [...at(x), ...at(y)].sort((p, q) => p[0] - q[0]).map((p) => p[1]); repeats = x.repeats + y.repeats;
+    }
+    const places = new Map(l.map((x) => [x.r.id, x.place])), recs = chosen.map((r) => toRec(r, id, places.get(r.id) ?? null));
     if (!recs.length) continue;
     const cells = new Array<number>(COLUMNS * (GENRES.length + 1)).fill(0);
     for (const r of recs) for (const g of [null, ...GENRES.map((_, i) => i).filter((i) => r.genres >> i & 1)]) { cells[cell(g, null)]++; const d = decadeOf(r.year); if (d !== null) cells[cell(g, d)]++; }
     index.countries[id] = { cells, hue: character(o, world) };
-    write(`${id}.json`, writeCountry(recs)); write(`${id}.tracks.json`, Object.fromEntries(chosen.filter((r) => r.tr?.length).map((r) => [r.id, r.tr!])) satisfies TracksFile);
+    write(`${id}.json`, writeCountry(recs)); write(`${id}.tracks.json`, Object.fromEntries(chosen.filter((r) => r.tr?.length).map((r) => [r.id, r.tr!.map((t) => { const [at, name, time] = t.split('|'); return `${at}|${cut(readable(name), 120)}|${time}`; })])) satisfies TracksFile);
     report.push({ id, name: byId[id].name, made: Math.round(o[15]), candidates: l.length, chosen: recs.length, repeats, withPicture: recs.filter((r) => r.video).length, first: recs.slice(0, 12).map((r) => `${r.artist} – ${r.title} (${r.place ?? byId[id].name}, ${r.year ?? '?'}, ${r.label ?? '?'})`) });
   }
   write('index.json', index);
   const n = report.reduce((a, r) => a + (r.chosen as number), 0);
-  writeFileSync(join(from, 'report.json'), JSON.stringify({ source, records: n, countries: report.length, none: COUNTRIES.filter((c) => !index.countries[c.id]).map((c) => c.name), megabytes: Math.round(bytes / 1e5) / 10, notOnTheMap: Object.fromEntries(Object.entries(lost).sort((a, b) => b[1] - a[1]).slice(0, 40)), list: report.reverse() }, null, 1));
+  writeFileSync(join(from, 'report.json'), JSON.stringify({ source, records: n, countries: report.length, none: COUNTRIES.filter((c) => !index.countries[c.id]).map((c) => c.name), megabytes: Math.round(bytes / 1e5) / 10, unwanted: left, notOnTheMap: Object.fromEntries(Object.entries(lost).sort((a, b) => b[1] - a[1]).slice(0, 40)), list: report.reverse() }, null, 1));
   console.log(`${n} records from ${report.length} countries, ${(bytes / 1e6).toFixed(1)} MB`);
 }
 if (process.argv[1]?.endsWith('select.ts')) main(process.argv.slice(2));

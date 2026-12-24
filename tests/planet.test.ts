@@ -19,7 +19,7 @@ describe('the land', () => {
     expect(packed.length).toBeLessThan(250_000);
     const seen = new Set([...land.left, ...land.right]); expect(COUNTRIES.filter((_, i) => !seen.has(i + 1)).map((c) => c.id)).toEqual([]);
   });
-  it.each([['PA', -79.6, 9.1], ['FR', 2.35, 48.85], ['RU', 178, 67], ['RU', -175, 66.5], ['US', -150, 65], ['FJ', 179.3, -16.6], ['LS', 28.2, -29.6], ['CN', 114.1, 22.4], ['SO', 44, 9.5], ['CY', 33.4, 35.3], ['DK', -40, 72], ['water', -35, 20], ['water', 51, 42], ['nobody', 10, -89]])('finds %s at %d, %d', (id, lon, lat) => { expect(at(lon, lat)).toBe(id); });
+  it.each([['PA', -79.6, 9.1], ['FR', 2.35, 48.85], ['RU', 178, 67], ['RU', -175, 66.5], ['US', -150, 65], ['FJ', 179.3, -16.6], ['LS', 28.2, -29.6], ['HK', 114.1, 22.4], ['CN', 113, 23.5], ['PR', -66.5, 18.2], ['GP', -61.65, 16.1], ['GF', -53, 4], ['RE', 55.5, -21.1], ['SO', 44, 9.5], ['CY', 33.4, 35.3], ['GL', -40, 72], ['DK', 9.3, 56], ['water', -35, 20], ['water', 51, 42], ['nobody', 10, -89]])('finds %s at %d, %d', (id, lon, lat) => { expect(at(lon, lat)).toBe(id); });
   it('lets the crate stand on its own country, wherever the raster can show it', () => {
     const off = COUNTRIES.filter((c, i) => { const [lon, lat, half] = (places as unknown as Record<string, number[]>)[c.id]; return half > 1.2 && ![-0.18, 0, 0.18].some((dx) => [-0.18, 0, 0.18].some((dy) => ids[spot(lon + dx, lat + dy)] === i + 1)); }).map((c) => c.id);
     expect(off).toEqual([]);

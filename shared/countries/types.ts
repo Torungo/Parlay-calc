@@ -5,7 +5,7 @@ export type Country = {
   official: string;
   capital: string;
   region: 'Africa' | 'Americas' | 'Asia' | 'Europe' | 'Oceania';
-  status: 'member' | 'observer' | 'other'; // 193 members; Vatican + Palestine observers; Kosovo + Taiwan other
+  status: 'member' | 'observer' | 'other' | 'place'; // 193 members; Vatican + Palestine observers; Kosovo + Taiwan other; 13 that are no states, like Puerto Rico
   /** Extra search words: local names, old names, demonyms, common misspellings. */
   aliases: string[];
   /** Current Discogs country names, EXACTLY as Discogs spells them. Can be empty (Micronesia). */

@@ -88,7 +88,7 @@ export async function tracksOf(r: Rec): Promise<Track[] | null> {
 /** Others from the same country by the same artist, or on the same label. */
 export async function related(r: Rec): Promise<{ artist: Rec[]; label: Rec[] }> {
   const pool = (await all(r.country)).filter((x) => x.id !== r.id);
-  return { artist: pool.filter((x) => x.artist === r.artist).slice(0, 12), label: r.label ? pool.filter((x) => x.label === r.label && x.artist !== r.artist).slice(0, 12) : [] };
+  const who = (x: Rec): string => x.by ?? x.artist, me = who(r); return { artist: pool.filter((x) => who(x) === me).slice(0, 12), label: r.label ? pool.filter((x) => x.label === r.label && who(x) !== me).slice(0, 12) : [] };
 }
 
 // ---------- Where to look a record up ----------
@@ -99,7 +99,7 @@ export const pictureUrl = (r: Rec): string | null => (r.video ? `${COVERS}${r.vi
 export const spareUrl = (r: Rec): string | null => (r.spare ? `${COVERS}${r.spare}/hqdefault.jpg` : null);
 /** Larger pictures of the same video, the best first. Not every video has them: a missing one answers 404. See cropIn in shared/cover.ts. */
 export const largePictures = (r: Rec): string[] => (r.video ? ['maxresdefault', 'sddefault'].map((n) => `${COVERS}${r.video}/${n}.jpg`) : []);
-const q = (r: Rec, song?: string): string => encodeURIComponent(`${r.artist} ${song ?? r.title.split(' / ')[0]}`);
+const q = (r: Rec, song?: string): string => encodeURIComponent(`${r.by ?? r.artist} ${song ?? r.title.split(' / ')[0]}`.replace(/…/g, ''));
 export const links = {
   video: (r: Rec, seconds = 0): string | null => (r.video ? `https://www.youtube.com/watch?v=${r.video}${seconds ? `&t=${seconds}s` : ''}` : null),
   youtube: (r: Rec, song?: string): string => `https://www.youtube.com/results?search_query=${q(r, song)}`,

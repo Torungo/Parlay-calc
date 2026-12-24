@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GENRES } from '../../shared/types';
-import { character, choose, placeOf, target, toRec } from './select';
+import { character, choose, named, placeOf, readable, target, toRec, unwanted } from './select';
 import { namesIn, songKey, Songs, songsOf, type Songlike } from './songs';
 
 let next = 1;
@@ -66,6 +66,21 @@ describe('choosing', () => {
     expect(placeOf(row(1, { c: 'Yugoslavia', l: 'Jugoton' }))).toEqual({ country: 'HR', place: 'Yugoslavia' }); expect(placeOf(row(1, { c: 'Czechoslovakia', l: 'Opus' }))).toEqual({ country: 'SK', place: 'Czechoslovakia' });
     expect(placeOf(row(1, { c: 'Zaire' }))).toEqual({ country: 'CD', place: 'Zaire' }); expect(placeOf(row(1, { c: 'USSR', l: 'Мелодия' }))).toEqual({ country: 'RU', place: 'Soviet Union' });
     expect(placeOf(row(1))).toEqual({ country: 'PA', place: null }); expect(placeOf(row(1, { c: 'Europe' }))).toBeNull();
+  });
+  it('names the places that belong to a state, and gives Puerto Rico its own', () => {
+    expect(placeOf(row(1, { c: 'Puerto Rico' }))).toEqual({ country: 'PR', place: null }); expect(placeOf(row(1, { c: 'Virgin Islands' }))).toEqual({ country: 'US', place: 'Virgin Islands' }); expect(placeOf(row(1, { c: 'Congo, Democratic Republic of the' }))).toEqual({ country: 'CD', place: null });
+  });
+  it('writes names that can be read and fit', () => {
+    expect(readable('رق الحبيب = Raqa Lhabib')).toBe('Raqa Lhabib'); expect(readable('ブルー・ライト・ヨコハマ = Blue Light Yokohama / 明日より永遠に = Asuyori Towani')).toBe('Blue Light Yokohama / Asuyori Towani');
+    expect(readable('摩天楼のヒロイン')).toBe('摩天楼のヒロイン'); expect(readable('Mutudi Ua Ufolo = Viuva Da Liberdade')).toBe('Mutudi Ua Ufolo'); expect(readable('E=mc2')).toBe('E=mc2');
+    expect(named({ a: 'Fela Kuti And Roy Ayers', as: ['Fela Kuti', 'Roy Ayers'] })).toEqual({ artist: 'Fela Kuti And Roy Ayers', by: null });
+    expect(named({ a: 'Los Exagerados, Carlos "Salsa" Zulueta, Jose "Chombo" Silva, Rafael Labasta', as: ['Los Exagerados', 'Carlos "Salsa" Zulueta', 'Jose "Chombo" Silva', 'Rafael Labasta'] })).toEqual({ artist: 'Los Exagerados and others', by: 'Los Exagerados' });
+    expect(named({ a: 'Getz, Gilberto & Jobim', as: ['Getz', 'Gilberto', 'Jobim'] })).toEqual({ artist: 'Getz, Gilberto & Jobim', by: 'Getz' });
+    expect(toRec(row(1, { t: `${'Concerto '.repeat(20)}` }), 'PA', null).title.length).toBeLessThan(112);
+  });
+  it('leaves out what nobody should have to see', () => {
+    expect(unwanted(row(1, { a: 'Adolf Hitler', t: 'x' }), 'LI')).toBe(true); expect(unwanted(row(1, { a: 'Endstufe' }), 'DE')).toBe(true); expect(unwanted(row(1, { a: 'Tokyo Blade', t: 'No Remorse' }), 'DE')).toBe(false);
+    expect(unwanted(row(1, { t: 'Folklore Du Niger' }), 'FR')).toBe(false); expect(unwanted(row(1, { a: 'Boris Gardiner', t: 'Every Nigger Is A Star' }), 'JM')).toBe(false); expect(unwanted(row(1, { a: 'Romano Mussolini' }), 'IT')).toBe(false);
   });
   it('gives a country the color of its music', () => {
     const world = [10, 10, 10, 40, 5, 20, 5, 5, 30, 40, 5, 10, 2, 2, 2, 0], of = (o: Record<number, number>) => character(Array.from({ length: 16 }, (_, i) => (o[i] ?? 1) * 10), world)!;

@@ -125,10 +125,32 @@ func check(err error) {
 // ---------- First pass ----------
 
 type master struct {
-	n           uint16 // versions of it, on any medium
-	first, last uint16 // years
+	n           uint16    // versions of it, on any medium
+	first, last uint16    // years
+	where       [6]uint16 // the first few countries it came out in, as numbers from 1 on
 	video       [2]Video
 }
+
+func (m *master) in(c uint16) bool {
+	for _, w := range m.where {
+		if w == c+1 {
+			return true
+		}
+	}
+	return false
+}
+func (m *master) add(c uint16) {
+	for i, w := range m.where {
+		if w == c+1 {
+			return
+		}
+		if w == 0 {
+			m.where[i] = c + 1
+			return
+		}
+	}
+}
+
 type home struct { // the three countries most of an artist's own records come from
 	c [3]uint16
 	n [3]uint16
@@ -188,6 +210,15 @@ func (f *facts) country(s string) uint16 {
 	return n
 }
 
+// several says that a name on Discogs stands for more than one country, or for none: "Europe", "UK & US". Nobody is from there.
+func several(country string) bool {
+	switch country {
+	case "", "Unknown", "Europe", "Worldwide", "Scandinavia", "Benelux", "Africa", "Asia", "South America", "Central America", "North America (inc Mexico)", "Australasia", "Middle East", "South East Asia", "South Pacific", "Gulf Cooperation Council":
+		return true
+	}
+	return strings.Contains(country, "&") && !strings.Contains(country, "Tobago") && !strings.Contains(country, "Herzegovina") && !strings.Contains(country, "Barbuda") && !strings.Contains(country, "Nevis") && !strings.Contains(country, "Grenadines") && !strings.Contains(country, "Principe") && !strings.Contains(country, "Futuna")
+}
+
 type fact struct {
 	master  uint32
 	own     bool // the first version, or the only one
@@ -218,6 +249,7 @@ func learn(path string) *facts {
 					if m.n < 65535 {
 						m.n++
 					}
+					m.add(x.country)
 					if y := uint16(x.year); y != 0 {
 						if m.first == 0 || y < m.first {
 							m.first = y
@@ -236,7 +268,7 @@ func learn(path string) *facts {
 						}
 					}
 				}
-				if x.own && f.names[x.country] != "" {
+				if x.own && !several(f.names[x.country]) {
 					for _, a := range x.artists {
 						h := f.homes[a]
 						if h == nil {

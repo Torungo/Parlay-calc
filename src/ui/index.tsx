@@ -116,7 +116,7 @@ const Main = ({ press, children }: { press: () => void; children: ReactNode }) =
 /** In orbit: how much there is to find. Empty while the planet spins, because the names that run through are not where it will stop. */
 function Found({ place, ready, filters }: { place: string | null; ready: boolean; filters: Filters }) {
   const n = ready ? (place ? records.count(place, filters) : records.total(filters)) : 0, lands = useMemo(() => (ready ? records.levels(filters).reduce((k, x) => k + (x ? 1 : 0), 0) : 0), [ready, filters]);
-  return <p className="facts"><span>{!ready ? '\u00a0' : place ? some(n, 'record') : n ? `${some(n, 'record')} from ${some(lands, 'country', 'countries')}` : 'Nothing matches anywhere. Try any year or any music.'}</span></p>;
+  return <p className="facts"><span>{!ready ? '\u00a0' : place ? some(n, 'record') : n ? `${some(n, 'record')} from ${some(lands, 'place')}` : 'Nothing matches anywhere. Try any year or any music.'}</span></p>;
 }
 function problem(text: string, there: boolean): { facts: ReactNode; main: ReactNode } {
   return { facts: <p className="facts"><span>{navigator.onLine ? text : 'You are offline, so no records can load. Your own crates still work.'}</span></p>, main: <Main press={() => { if (there) go.deal(); else void go.start(); }}><b>Try again</b></Main> };

@@ -4,7 +4,7 @@
  */
 
 /** Land that belongs to no country I can pick: Antarctica, Western Sahara. */
-export const NOBODY = 198;
+export const NOBODY = 255;
 /** `points` are whole steps of the source's grid. `step`: this line is stored in steps of 2^step of them, because nobody would see more. */
 export type Line = { left: number; right: number; step: number; points: [x: number, y: number][] };
 type Source = { kx: number; ky: number; tx: number; ty: number; lines: Line[]; across: [from: number, to: number, land: number][] };

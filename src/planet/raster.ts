@@ -1,5 +1,6 @@
 /** Which country is where: a picture of the whole world, one byte per spot, west to east and south to north. For the pointer, and as the ground the maps start from. */
-import type { Land } from './land';
+import { COUNTRIES } from '@shared/countries';
+import { type Land, NOBODY } from './land';
 
 export const COLS = 2048, ROWS = 1024;
 
@@ -18,7 +19,7 @@ export function* raster({ points, start, left, right, across }: Land): Generator
     }
   }
   for (const [a, b, land] of across) for (let row = Math.ceil((a + 90) * ky - 0.5); row < (b + 90) * ky - 0.5; row++) change[row * COLS] += land;
-  for (let row = 0, k = 0; row < ROWS; row++) { if (row % 256 === 0) yield; for (let col = 0, n = 0; col < COLS; col++, k++) { n += change[k]; out[k] = n > 0 && n < 199 ? n : 0; } }
+  for (let row = 0, k = 0; row < ROWS; row++) { if (row % 256 === 0) yield; for (let col = 0, n = 0; col < COLS; col++, k++) { n += change[k]; out[k] = n > 0 && (n <= COUNTRIES.length || n === NOBODY) ? n : 0; } }
   return out;
 }
 export const spot = (lon: number, lat: number): number => {

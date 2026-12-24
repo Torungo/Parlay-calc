@@ -20,6 +20,8 @@ export type Rec = {
   video: string | null;
   /** Another one, for when the first has been taken down. */
   spare: string | null;
+  /** The name to look for, when `artist` names several. */
+  by?: string | null;
   /** Where the cover sits in that picture. null = look at the picture and find out. See shared/cover.ts. */
   crop: number | null;
   /** Three colors of the cover, 0xRRGGBB: main, second, accent. null = not known until the picture is there. */

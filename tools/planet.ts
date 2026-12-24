@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import { gzipSync } from 'node:zlib';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import { COUNTRIES } from '../shared/countries';
-import { countryForShape } from '../shared/countries/shapes';
+import { countryAt, countryForShape } from '../shared/countries/shapes';
 import { encode, NOBODY, type Line } from '../src/planet/land';
 import places from '../src/core/places.json';
 
@@ -53,9 +53,12 @@ const area = (ring: number[]): number => { // on the sphere, in square degrees; 
 let sides = 0, wrong = 0;
 for (const s of shapes) {
   if (ROCKS.has(s.properties.name)) continue;
-  const n = owner(s), polygons = (s.type === 'Polygon' ? [s.arcs] : s.arcs) as number[][][];
-  const sizes = polygons.map((p) => Math.abs(area(p[0]))), largest = Math.max(...sizes), least = (SPECK * half(n)) ** 2;
+  const polygons = (s.type === 'Polygon' ? [s.arcs] : s.arcs) as number[][][], state = countryForShape(s.id, s.properties.name);
+  // Guadeloupe, Martinique, French Guiana and Réunion are pieces of France in the source.
+  const whose = polygons.map(([[i]]) => { const [x, y] = arcs[i < 0 ? ~i : i][0], id = countryAt(state, x * kx + tx, y * ky + ty); return id === state ? owner(s) : number.get(id!)!; });
+  const sizes = polygons.map((p) => Math.abs(area(p[0])));
   polygons.forEach((rings, k) => {
+    const n = whose[k], largest = Math.max(...sizes.filter((_, j) => whose[j] === n)), least = (SPECK * half(n)) ** 2;
     if (n !== NOBODY && sizes[k] < least && sizes[k] < largest && rings.length === 1 && rings[0].length === 1) { dropped.add(rings[0][0] < 0 ? ~rings[0][0] : rings[0][0]); return; }
     rings.forEach((ring, r) => { sides++; if (r === 0 && sizes[k] > 0.01 && Math.abs(sizes[k]) < 1000 && area(ring) < 0) wrong++; for (const i of ring) { if (i < 0) left[~i] = n; else right[i] = n; } });
   });

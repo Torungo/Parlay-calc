@@ -1,14 +1,13 @@
 import type { CountryId } from '../types';
 import { COUNTRIES } from './data';
 
-/** Natural Earth shapes that belong to one of the 197 but have their own outline, by numeric id. */
+/** Natural Earth shapes that belong to a country but have their own outline, by numeric id. */
 const TERRITORIES: Record<CountryId, string[]> = {
-  US: ['580', '850', '316', '016', '630'],
-  GB: ['239', '086', '654', '612', '660', '238', '136', '060', '092', '796', '500', '832', '831', '833'],
-  FR: ['666', '876', '663', '652', '258', '540', '260'],
-  NL: ['533', '531', '534'],
-  DK: ['304', '234'],
-  CN: ['344', '446'],
+  US: ['580', '850', '316', '016'],
+  GB: ['239', '086', '654', '612', '660', '238', '136', '092', '796', '500', '832', '831', '833'],
+  FR: ['666', '876', '663', '652', '260'],
+  NL: ['534'],
+  CN: ['446'],
   NZ: ['570', '184'],
   AU: ['334', '574'],
   FI: ['248'],
@@ -26,3 +25,7 @@ export const countryForShape = (id: string | number | undefined, name: string): 
 /** True for the country's own main outline, false for a territory drawn separately. */
 export const isMainShape = (id: string | number | undefined, name: string): boolean =>
   id == null ? name === 'Kosovo' : COUNTRIES.some((c) => c.shapeId === String(id).padStart(3, '0'));
+
+/** Some places are drawn as a part of their state. Which one a piece of land is, by where it lies: [state, place, west, south, east, north]. */
+const WITHIN: [CountryId, CountryId, number, number, number, number][] = [['FR', 'GP', -62, 15.6, -60.8, 16.7], ['FR', 'MQ', -61.4, 14.2, -60.6, 15], ['FR', 'GF', -55, 2, -51, 6.2], ['FR', 'RE', 55, -21.6, 56, -20.7]];
+export const countryAt = (owner: CountryId | null, lon: number, lat: number): CountryId | null => WITHIN.find(([o, , w, s, e, n]) => o === owner && lon > w && lon < e && lat > s && lat < n)?.[1] ?? owner;
