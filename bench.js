@@ -42,6 +42,11 @@ export const bench = {
     for (const k of Object.keys(gl)) if (typeof gl[k] === 'function') delete gl[k];
     return { all: all.join(' '), log };
   },
+  /** What one flip costs the page besides the picture: [script, style and layout], and what a moment in the middle of the change costs. */
+  async words(n = 24, step = () => wc.go.flip(1)) {
+    const out = []; for (let i = 0; i < n; i++) { const a = performance.now(); step(); await bench.tick(); await bench.tick(); const b = performance.now(); document.body.offsetHeight; const c = performance.now(); await wc.run(0.1, false); const d = performance.now(); document.body.offsetHeight; const e = performance.now(); out.push([b - a, c - b, e - d]); await wc.run(0.6, false); await wait(60); }
+    const mid = (k) => { const s = out.map((x) => x[k]).sort((x, y) => x - y); return [r1(s[s.length >> 1]), r1(s[s.length - 1])]; }; return { script: mid(0), layout: mid(1), moving: mid(2) };
+  },
   async states() {
     const { go, run, get } = wc, o = {}; await run(3); o.empty = bench.solo(-1); o.orbit = bench.cost(); go.visit('GH'); await wait(400); await run(5); await wait(500); await run(1); o.crate = bench.cost(); o.planet = bench.solo(0); o.sleeves = bench.solo(1);
     go.pull(); await wait(400); await run(3); o.record = bench.cost(); go.putBack(); await run(2); go.wall(); await wait(400); await run(3); o.wall = bench.cost(); go.wall(); await run(2); o.view = [get().view, get().deck.length]; return o;
