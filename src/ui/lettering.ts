@@ -8,8 +8,9 @@ import { widest, type Block, type Line } from './set';
 /** Of the display face, in font sizes: how tall capitals are, and how far below the top of a line without height its baseline lies. */
 export const CAP = 0.6875, BASELINE = 0.2775;
 const TIME = 380, LATER = 52, FRAMES = 16, HURRY = 480;
-/** stretch: as above. open: there was nothing before. settle: the line `from.part` comes from somewhere else on the page. cut: at once. */
-export type How = { way: 'stretch' | 'open' | 'cut' } | { way: 'settle'; part: number; y: number; size: number };
+const pushed = (n: number, f: (t: number) => ReturnType<typeof pose>): Keyframe[] => Array.from({ length: n }, (_, i) => f(i / (n - 1)));
+/** stretch: as above. open: there was nothing before. cut: at once. settle: the line of that part comes from somewhere else on the page. spin: the last line runs through others before it comes to rest. */
+export type How = { way: 'stretch' | 'open' | 'cut' } | { way: 'settle'; part: number; y: number; size: number } | { way: 'spin'; through: readonly string[]; seconds: number };
 type Span = { top: number; foot: number };
 type Row = { el: HTMLSpanElement; line: Line };
 
@@ -34,6 +35,7 @@ export class Lettering {
   private gone: HTMLElement[] = [];
   /** Runs a little longer than a change does. While it runs, the next change is in a hurry. */
   private clock: Animation | null = null;
+  private wheel: HTMLElement | null = null;
   constructor(private readonly root: HTMLElement) {}
 
   /** Which parts wait in the background. */
@@ -41,9 +43,9 @@ export class Lettering {
 
   /** `dir` 1: the new lines come from the right, as when I flip forward. -1: from the left. */
   set(block: Block, width: number, dir: 1 | -1, how: How): void {
-    const hurry = this.clock !== null && this.clock.playState !== 'finished' && this.clock.playState !== 'idle', was = this.rows;
+    const hurry = this.clock !== null && this.clock.playState !== 'finished' && this.clock.playState !== 'idle', was = this.rows, old = was.map((r) => r.line);
     for (const g of this.gone) g.remove();
-    this.gone = [];
+    this.gone = []; this.wheel?.remove(); this.wheel = null;
     this.rows = block.lines.map((line) => {
       const el = document.createElement('span'); el.textContent = line.text; el.dataset.part = String(line.part); Object.assign(el.style, rest(line)); return { el, line };
     });
@@ -51,40 +53,54 @@ export class Lettering {
     const same = was.length === this.rows.length && was.every((r, i) => r.line.text === this.rows[i].line.text);
     if (how.way === 'cut' || same || !width) { for (const r of was) r.el.remove(); return; }
     this.clock = this.root.animate([{ opacity: 1 }, { opacity: 1 }], HURRY);
-    if (hurry && how.way === 'stretch') { // faster than the letters can stretch: they are there at once, and only lean
+    if (how.way === 'spin') { const last = block.lines[block.lines.length - 1].part, text = was.filter((r) => r.line.part === last).map((r) => r.line.text).join(' '); for (const r of was.filter((x) => x.line.part === last)) { r.el.remove(); was.splice(was.indexOf(r), 1); } this.spin([text, ...how.through], width, how.seconds); }
+    if ((how.way === 'stretch' || how.way === 'spin') && was.length) { // words that stay only move to their new place and size
+      const words = (rows: Row[], part: number): string => rows.filter((r) => r.line.part === part).map((r) => r.line.text).join('\n'), time = hurry ? 170 : TIME;
+      const stay = this.rows.filter((r) => words(was, r.line.part) === words(this.rows, r.line.part));
+      for (const { el, line: l } of stay) { const a = was.find((r) => r.line.part === l.part && r.line.text === l.text)!; a.el.remove(); was.splice(was.indexOf(a), 1); if (a.line.y !== l.y || a.line.size !== l.size) el.animate(pushed(8, (t) => { const q = hurry ? push(t) : glide(t); return pose(l, 0, width, mix(a.line.y, l.y, q), mix(a.line.size / l.size, 1, q)); }), { duration: time }); }
+      const fresh = this.rows.filter((r) => !stay.includes(r) && (how.way !== 'spin' || r !== this.rows[this.rows.length - 1]));
+      if (!hurry) { this.stretch(was, fresh, old, width, dir); return; }
       for (const r of was) r.el.remove();
-      for (const { el, line: l } of this.rows) el.animate([pose(l, dir > 0 ? width * 0.07 : 0, width * 0.93, l.y), pose(l, dir > 0 ? width * 0.018 : 0, width * 0.982, l.y), { offset: 1 }], { duration: 170, easing: 'linear' });
+      for (const { el, line: l } of fresh) el.animate([pose(l, dir > 0 ? width * 0.07 : 0, width * 0.93, l.y), pose(l, dir > 0 ? width * 0.018 : 0, width * 0.982, l.y), { offset: 1 }], { duration: 170, easing: 'linear' }); // faster than the letters can stretch: they are there at once, and only lean
       return;
     }
-    if (how.way === 'open' || !was.length) { for (const r of was) r.el.remove(); this.open(width); return; }
-    if (how.way === 'settle') { for (const r of was) r.el.remove(); this.settle(width, how); return; }
-    this.stretch(was, width, dir);
+    for (const r of was) r.el.remove();
+    if (how.way === 'settle') this.settle(width, how); else this.open(width);
+  }
+  /** Like the reel of a fruit machine, while the planet spins. */
+  private spin(texts: readonly string[], width: number, seconds: number): void {
+    const row = this.rows[this.rows.length - 1]; if (!row) return;
+    const l = row.line, pitch = l.size * 1.02, all = [...texts, l.text], roof = l.size * 0.9, wheel = document.createElement('div'), strip = document.createElement('div');
+    wheel.className = 'wheel'; Object.assign(wheel.style, { top: `${l.y - roof}px`, height: `${l.size * 1.2}px` }); wheel.append(strip); row.el.style.visibility = 'hidden';
+    all.forEach((text, i) => { const el = document.createElement('span'); el.textContent = text; Object.assign(el.style, { fontSize: `${l.size}px` }, pose({ text, size: l.size }, 0, width, roof + i * pitch)); strip.append(el); });
+    this.root.append(wheel); this.wheel = wheel;
+    strip.animate([{ transform: 'none' }, { transform: `translateY(${-(all.length - 1) * pitch}px)` }], { duration: seconds * 1000, easing: 'cubic-bezier(0.2, 0.45, 0.25, 1)', fill: 'forwards' }).onfinish = () => { row.el.style.visibility = ''; wheel.remove(); };
   }
 
-  private stretch(was: Row[], width: number, dir: 1 | -1): void {
-    const old = was.map((r) => r.line), now = this.rows.map((r) => r.line), parts = Math.max(0, ...old.map((l) => l.part), ...now.map((l) => l.part)) + 1, all = TIME + LATER * (parts - 1), gap = width * 0.02;
+  private stretch(was: Row[], fresh: Row[], old: Line[], width: number, dir: 1 | -1): void {
+    const now = this.rows.map((r) => r.line), turn = [...new Set([...was, ...fresh].map((r) => r.line.part))].sort((a, b) => a - b), all = TIME + LATER * Math.max(0, turn.length - 1), gap = width * 0.02;
     const run = ({ el, line: l }: Row, isNew: boolean): Animation => {
       const a = spanOf(old, l.part), b = spanOf(now, l.part), own = isNew ? b : a, tall = Math.max(1, own.foot - own.top);
-      const frames = Array.from({ length: FRAMES }, (_, i) => {
-        const t = i / (FRAMES - 1), p = push((t * all - LATER * l.part) / TIME), q = glide(t), top = mix(a.top, b.top, q), k = (mix(a.foot, b.foot, q) - top) / tall;
+      const frames = pushed(FRAMES, (t) => {
+        const p = push((t * all - LATER * turn.indexOf(l.part)) / TIME), q = glide(t), top = mix(a.top, b.top, q), k = (mix(a.foot, b.foot, q) - top) / tall;
         const w = Math.max(0, (isNew ? p : 1 - p) * width - gap * 4 * p * (1 - p)), atRight = isNew === dir > 0;
         return pose(l, atRight ? width - w : 0, w, top + (l.y - own.top) * k, k);
       });
       return el.animate(frames, { duration: all, fill: isNew ? 'backwards' : 'both' });
     };
-    for (const r of this.rows) run(r, true);
+    for (const r of fresh) run(r, true);
     for (const r of was) { const el = r.el; this.gone.push(el); run(r, false).onfinish = () => { el.remove(); }; }
   }
   /** Out of nothing, from the left margin. The first thing I see of the site. */
   private open(width: number): void {
     const parts = Math.max(1, ...this.rows.map((r) => r.line.part + 1)), time = 560, all = time + 80 * (parts - 1);
-    for (const { el, line: l } of this.rows) el.animate(Array.from({ length: 20 }, (_, i) => pose(l, 0, width * push(((i / 19) * all - 80 * l.part) / time), l.y)), { duration: all, fill: 'backwards' });
+    for (const { el, line: l } of this.rows) el.animate(pushed(20, (t) => pose(l, 0, width * push((t * all - 80 * l.part) / time), l.y)), { duration: all, fill: 'backwards' });
   }
   /** One line comes from where I chose it, and the others open. */
   private settle(width: number, from: { part: number; y: number; size: number }): void {
     for (const { el, line: l } of this.rows) {
-      const time = 380; if (l.part !== from.part) { el.animate(Array.from({ length: FRAMES }, (_, i) => pose(l, 0, width * push(i / (FRAMES - 1)), l.y)), { duration: time, fill: 'backwards' }); continue; }
-      el.animate(Array.from({ length: FRAMES }, (_, i) => { const t = push(i / (FRAMES - 1)); return pose(l, 0, width, mix(from.y, l.y, t), mix(from.size / l.size, 1, t)); }), { duration: time, fill: 'backwards' });
+      const comes = l.part === from.part;
+      el.animate(pushed(FRAMES, (x) => { const t = push(x); return comes ? pose(l, 0, width, mix(from.y, l.y, t), mix(from.size / l.size, 1, t)) : pose(l, 0, width * t, l.y); }), { duration: TIME, fill: 'backwards' });
     }
   }
 }

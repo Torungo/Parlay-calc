@@ -7,6 +7,9 @@ const ROOM = `uniform vec3 uEye, uLight, uKey, uFill, uRim, uLamp; uniform mat4 
 ${GLSL.tone}
 ${GLSL.dither}
 ${GLSL.hash}
+float bell(float x) { return exp(-x * x); }
+/** How much a surface mirrors at this angle: hardly, until I look along it. */
+float glance(vec3 N, vec3 V) { float g = clamp(1.0 - abs(dot(N, V)), 0.0, 1.0), h = g * g; return h * h * g; }
 /** A large soft lamp seen in a surface: where the look bounces off to, held against a window over my left shoulder. */
 float lampIn(vec3 N, vec3 V, float soft) { vec3 r = mat3(uView) * reflect(-V, N); vec2 q = r.xy / max(r.z, 0.05) - vec2(-0.5, 0.56); q = abs(q) - vec2(0.2, 0.3); return r.z < 0.0 ? 0.0 : (1.0 - smoothstep(-soft, soft, q.x)) * (1.0 - smoothstep(-soft, soft, q.y)); }`;
 
@@ -53,8 +56,8 @@ void main() {
   // Down between the walls it is dark.
   light *= mix(1.0, exp(-max(0.0, ${(BOX.low + 0.02).toFixed(3)} - vP.y) * 7.0), smoothstep(-0.02, 0.05, vP.z) * step(vP.z, ${BOX.front.toFixed(3)}));
   col *= light * vShade.w;
-  col += uRim * pow(1.0 - max(0.0, dot(N, V)), 4.0) * 0.12 * open * vShade.w;
-  ${mirror ? 'col *= 0.9 * exp(-vP.y * 2.4);' : 'if (shine > 0.0) { float f = 0.04 + 0.96 * pow(1.0 - max(0.0, dot(N, V)), 5.0); col += lampIn(N, V, 0.26) * (f * 2.2 + 0.03) * shine * mix(vec3(1.0), uKey, 0.25) * vShade.w; }'}
+  col += uRim * glance(N, V) * 0.12 * open * vShade.w;
+  ${mirror ? 'col *= 0.9 * exp(-vP.y * 2.4);' : 'if (shine > 0.0) { float f = 0.04 + 0.96 * glance(N, V); col += lampIn(N, V, 0.26) * (f * 2.2 + 0.03) * shine * mix(vec3(1.0), uKey, 0.25) * vShade.w; }'}
   o = vec4(dither(toScreen(col)), 1.0);
 }`;
 
@@ -78,7 +81,7 @@ void main() {
   vec3 H = normalize(uLight + V); float s = mix(0.045, 0.085 + 0.05 * song, play), h = dot(T, H) / s, streak = exp(-h * h * 0.5) * mix(0.25, 0.55 + 0.45 * fine + 0.25 * wide + 0.12 * beat, play) * smoothstep(0.0, 0.4, dot(N, uLight) + 0.2);
   vec3 L2 = normalize(mat3(transpose(mat3(uView))) * vec3(0.75, 0.35, 0.55)), H2 = normalize(L2 + V); float h2 = dot(T, H2) / (s * 1.15);
   col = vec3(0.0045) + uLamp * 0.5 * streak + uRim * 0.13 * exp(-h2 * h2 * 0.5) * (0.5 + 0.5 * fine) + lampIn(N, V, 0.4) * vec3(0.012);
-  col += uLamp * 0.35 * smoothstep(0.988, 0.997, r) * pow(max(0.0, dot(normalize(B + N * 0.6), uLight)), 3.0);
+  col += uLamp * 0.35 * smoothstep(0.988, 0.997, r) * pow(clamp(dot(normalize(B + N * 0.6), uLight), 0.0, 1.0), 3.0);
   if (r < uLabel + px) {
     vec3 paper = uTone; if (uHasLabel >= 0.0) paper = texture(uSmall, vec3(q.x / uLabel * 0.5 + 0.5, 0.5 - q.y / uLabel * 0.5, uHasLabel), -0.6).rgb;
     float nl = max(0.0, dot(N, uLight)); paper *= uLamp * (0.35 + 1.75 * nl) * (1.0 - 0.25 * smoothstep(uLabel * 0.96, uLabel, r)); paper += lampIn(N, V, 0.3) * 0.03;
@@ -101,12 +104,12 @@ float ridge(float z) { float s = clamp((-0.02 - z) / ${(-0.42 - BOX.back).toFixe
 void main() {
   if (uFlip < 0.0 && vP.y < 0.0) discard;
   vec3 p = vec3(vP.x, vP.y + uDown, vP.z), N = normalize(vN), V = normalize(uEye - vP); float left = 0.72 - 0.42 * clamp(p.x * 1.6, -1.0, 1.0), fade = uFlip < 0.0 ? 0.55 * exp(-vP.y * 3.4) : 1.0;
-  float corner = exp(-length(vec3(abs(p.x), p.yz) - CORNER) * 15.0) * left, front = step(CORNER.z - 0.02, p.z), run = exp(-pow((p.x + 0.2 - uEye.x * 2.0) / 0.2, 2.0)) * front;
+  float corner = exp(-length(vec3(abs(p.x), p.yz) - CORNER) * 15.0) * left, front = step(CORNER.z - 0.02, p.z), run = bell((p.x + 0.2 - uEye.x * 2.0) / 0.2) * front;
   if (vEdge > -0.5) {
-    float line = 0.16 + exp(-pow((vEdge - 0.16) / 0.13, 2.0)) + 0.4 * exp(-pow((vEdge - 0.86) / 0.1, 2.0)), up = max(0.0, dot(N, uLight)), back = exp(-(CORNER.z - p.z) * 2.3) * (1.0 - front);
+    float line = 0.16 + bell((vEdge - 0.16) / 0.13) + 0.4 * bell((vEdge - 0.86) / 0.1), up = max(0.0, dot(N, uLight)), back = exp(-(CORNER.z - p.z) * 2.3) * (1.0 - front);
     vec3 col = uKey * (0.035 + 1.1 * corner + 0.5 * run * up + 0.3 * back * left * up) + uLamp * (0.5 * corner * corner + 0.16 * run * up); o = vec4(dither(toScreen(col * line * uDim)) * fade, fade); return;
   }
-  float f = 0.04 + 0.96 * pow(1.0 - abs(dot(N, V)), 5.0), edge = abs(N.x) > 0.5 ? ridge(p.z) - p.y : min(CORNER.y - p.y, CORNER.x - abs(p.x)), leak = exp(-max(0.0, edge) * 42.0) * (abs(N.x) > 0.5 || front > 0.5 ? 1.0 : 0.0);
+  float f = 0.04 + 0.96 * glance(N, V), edge = abs(N.x) > 0.5 ? ridge(p.z) - p.y : min(CORNER.y - p.y, CORNER.x - abs(p.x)), leak = exp(-max(0.0, edge) * 42.0) * (abs(N.x) > 0.5 || front > 0.5 ? 1.0 : 0.0);
   vec3 col = uKey * leak * (0.02 + 0.32 * corner + 0.12 * run) + uRim * f * 0.05 + lampIn(N, V, 0.6) * 0.01;
   if (uSeen > 0.0 && N.z > 0.9 && front > 0.5) { // the foot of the front sleeve, once more, upside down
     vec3 d = vP - uEye, q = uEye + d * (-uEye.z / d.z); float v = ${BOX.floor.toFixed(3)} - q.y; vec2 uv = vec2(q.x + 0.5, 1.0 - v);

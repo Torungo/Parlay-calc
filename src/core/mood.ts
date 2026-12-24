@@ -2,7 +2,7 @@
  * The light in the room. It takes its colors from what I look at: the country under the pointer, then the cover at the front of the crate.
  * Layers read `key`, `fill` and `rim` (linear light, 0..1). The page gets the same colors as --key, --key-ink and --glow.
  */
-import { damp, vec3, type Vec3 } from './math';
+import { clamp, damp, vec3, type Vec3 } from './math';
 
 export type Tones = readonly [main: number, second: number, accent: number]; // 0xRRGGBB, of a cover
 /** A warm lamp in a dark room, for when nothing has a color of its own. */
@@ -29,6 +29,10 @@ export const css = (hex: number): string => `#${hex.toString(16).padStart(6, '0'
 /** The same hue, made into a light: bright enough to see by, strong enough to have a color. Grey stays grey. */
 export const asLight = (hex: number, l = 0.78, floor = 0.075): number => { const [, c, h] = toLch(hex); return fromLch([l, c < 0.018 ? c : Math.min(0.2, Math.max(c, floor)), h]); };
 
+const between = (a: number, b: number, t: number): number => { const [l, c, h] = toLch(a), [L, C, H] = toLch(b), x = c * Math.cos(h) * (1 - t) + C * Math.cos(H) * t, y = c * Math.sin(h) * (1 - t) + C * Math.sin(H) * t; return fromLch([l + (L - l) * t, Math.hypot(x, y), Math.atan2(y, x)]); };
+/** A grey or pale cover has no color to give. Then some of the lamp stays on, or the room would look switched off. 0..0.6 */
+const lampFor = (t: Tones): number => 0.6 * clamp((0.095 - Math.max(...t.map((x) => toLch(x)[1]))) / 0.055);
+
 class Mood {
   /** Linear light. key = the main light, fill = the soft light from the other side, rim = the edge light from behind. */
   readonly key: Vec3 = vec3(); readonly fill: Vec3 = vec3(); readonly rim: Vec3 = vec3();
@@ -42,7 +46,7 @@ class Mood {
     const t = tones ?? LAMP; this.to.strength = strength;
     if (t === this.last) return;
     this.last = t;
-    const key = asLight(t[0]), fill = asLight(t[1], 0.55, 0.05), rim = asLight(t[2], 0.86);
+    const lamp = lampFor(t), key = between(asLight(t[0]), asLight(LAMP[0]), lamp), fill = asLight(t[1], 0.55, 0.05), rim = between(asLight(t[2], 0.86), asLight(LAMP[2], 0.86), lamp);
     for (const [k, hex] of [['key', key], ['fill', fill], ['rim', rim]] as const) this.to[k].set(rgbOf(hex).map((v) => lin(v / 255)));
     if (typeof document !== 'undefined') { const s = document.documentElement.style; s.setProperty('--key', css(key)); s.setProperty('--glow', css(rim)); s.setProperty('--key-ink', css(fromLch([0.18, Math.min(0.05, toLch(key)[1]), toLch(key)[2]]))); }
   }
