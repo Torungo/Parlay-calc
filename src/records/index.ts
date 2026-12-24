@@ -95,6 +95,8 @@ export async function related(r: Rec): Promise<{ artist: Rec[]; label: Rec[] }> 
 const COVERS = import.meta.env.VITE_COVERS ?? 'https://i.ytimg.com/vi/';
 /** The cover's picture: 480 x 360, the sleeve is a square in it (see shared/cover.ts). Readable from here, so it can be a texture. */
 export const pictureUrl = (r: Rec): string | null => (r.video ? `${COVERS}${r.video}/hqdefault.jpg` : null);
+/** The one to try when the first is gone: videos get taken down, and then their picture answers 404. */
+export const spareUrl = (r: Rec): string | null => (r.spare ? `${COVERS}${r.spare}/hqdefault.jpg` : null);
 /** Larger pictures of the same video, the best first. Not every video has them: a missing one answers 404. See cropIn in shared/cover.ts. */
 export const largePictures = (r: Rec): string[] => (r.video ? ['maxresdefault', 'sddefault'].map((n) => `${COVERS}${r.video}/${n}.jpg`) : []);
 const q = (r: Rec, song?: string): string => encodeURIComponent(`${r.artist} ${song ?? r.title.split(' / ')[0]}`);
