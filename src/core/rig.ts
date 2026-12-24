@@ -26,7 +26,7 @@ export const LANDED = { dist: 3.42, pitch: 20, yaw: 0, ty: 0.8, fov: 36, sx: 0, 
 const AROUND = 4.4;
 export const landingRadius = (halfSizeDegrees: number): number => clamp(AROUND / (Math.max(0.01, halfSizeDegrees) * RAD), 30, 900);
 
-type Flight = { from: Shot; to: Shot; t: number; seconds: number; dive: number; /** 0..1, how far it is from one country to the next */ hop: number; done: () => void };
+type Flight = { from: Shot; to: Shot; /** it goes to a place, and does not only come closer or leave */ turns: boolean; t: number; seconds: number; dive: number; /** 0..1, how far it is from one country to the next */ hop: number; done: () => void };
 
 export class Rig {
   readonly now: Shot = { lon: 11, lat: 12, ...ORBIT };
@@ -46,7 +46,7 @@ export class Rig {
 
   get flying(): boolean { return this.flight !== null; }
 
-  /** Flies to a shot. A new flight starts from wherever the last one is, so it can be changed at any time. Resolves when it arrives; never if another takes over. */
+  /** Flies to a shot. A new flight starts from wherever the last one is, so it can be changed at any time. Resolves when it arrives; never if another takes over. One that names no place leaves lon and lat alone, so I can grab the planet while the camera still takes off. */
   fly(to: Partial<Shot>, seconds = 1.4, dive = 0): Promise<void> {
     // A planet of another size looks the same from the same number of its own radii away, so the size can change before the flight and nobody sees it.
     if (to.radius && this.landed < 0.02) { const k = to.radius / this.now.radius; this.now.radius *= k; this.now.dist *= k; }
@@ -54,7 +54,7 @@ export class Rig {
       const goal = { ...this.now, ...to };
       if (seconds <= 0) { Object.assign(this.now, goal); this.flight = null; done(); return; }
       const far = Math.hypot(turn(this.now.lon, goal.lon) * Math.cos(((this.now.lat + goal.lat) / 2) * RAD), this.now.lat - goal.lat);
-      this.flight = { from: { ...this.now }, to: goal, t: 0, seconds, dive, hop: dive === 0 && this.landed > 0.5 && far > 0.5 ? clamp(0.25 + far / 80) : 0, done };
+      this.flight = { from: { ...this.now }, to: goal, turns: to.lon !== undefined || to.lat !== undefined, t: 0, seconds, dive, hop: dive === 0 && this.landed > 0.5 && far > 0.5 ? clamp(0.25 + far / 80) : 0, done };
     });
   }
   /** Lets go of a flight, for example because I grab the planet. */
@@ -70,7 +70,7 @@ export class Rig {
       // Turning comes first and tilting last, so the dive goes down onto the place and then levels out in front of it.
       const go = ease.sail(t), turned = f.dive > 0 ? ease.sail(clamp(t / 0.66)) : go;
       const tilted = f.dive > 0 ? ease.inOut(clamp((t - 0.24) / 0.76)) : f.dive < 0 ? ease.sail(clamp(t / 0.66)) : go;
-      s.lon = a.lon + turn(a.lon, b.lon) * turned; s.lat = lerp(a.lat, b.lat, turned);
+      if (f.turns) { s.lon = a.lon + turn(a.lon, b.lon) * turned; s.lat = lerp(a.lat, b.lat, turned); }
       for (const k of KEYS) s[k] = lerp(a[k], b[k], k === 'pitch' || k === 'ty' || k === 'yaw' ? tilted : go);
       // From one country straight to the next: up, over, and down again. The further it is, the higher.
       const arc = f.hop ? Math.sin(Math.PI * go) ** 1.3 : 0;
