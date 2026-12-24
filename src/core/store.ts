@@ -111,8 +111,8 @@ export const go = {
     const filters = { ...get().filters, ...f }; set({ filters, panel: null });
     const { view, country } = get(); if (country && view !== 'planet' && view !== 'mine') { if (view === 'record') set({ view: 'crate', turned: false }); void fill(country, filters); }
   },
-  /** In orbit: what the planet would look like with these filters, while I am still turning the reel. Nothing is dealt. */
-  peek(filters: Filters): void { if (get().view === 'planet') set({ filters }); },
+  /** In orbit: what the planet would look like with these filters, while I am still turning the reel. Nothing is dealt. The reel puts the old ones back if I choose nothing. */
+  peek(filters: Filters): void { set({ filters }); },
   /** The next records from the same search. */
   deal(): void { const { country, filters } = get(); if (!country) return; set({ view: 'crate', turned: false }); void fill(country, filters); },
 
