@@ -10,7 +10,7 @@ import * as records from '../records';
 /** planet: in orbit. crate: standing at a crate in a country. record: one record pulled out of it. mine: one of my own crates, the same crate with my records in it. */
 export type View = 'planet' | 'crate' | 'record' | 'mine';
 export type Panel = 'genre' | 'decade' | 'search' | 'help' | null;
-export type Toast = { id: number; text: string; undo?: () => void };
+export type Toast = { id: number; text: string; undo?: () => void; /** The page shows this in another way already; only say it to screen readers. */ quiet?: boolean };
 
 export type State = {
   view: View;
@@ -85,7 +85,7 @@ async function fill(country: CountryId, filters: Filters): Promise<void> {
 }
 const deckOf = (crateId: string): Rec[] => get().kept.filter((k) => k.crateId === crateId).map((k) => k.rec);
 let toasts = 0;
-export const say = (text: string, undo?: () => void): void => set({ toast: { id: ++toasts, text, undo } });
+export const say = (text: string, undo?: () => void, quiet?: boolean): void => set({ toast: { id: ++toasts, text, undo, quiet } });
 
 export const go = {
   async start(): Promise<void> {
@@ -154,7 +154,7 @@ export const go = {
     const crate = s.crates.find((c) => c.id === to), there = s.kept.find((k) => k.crateId === to && k.rec.id === rec.id);
     try {
       if (there) { set(await kept.remove(there.id)); say(`Taken out of ${crate?.name}`, () => { void kept.putBack(there).then(set); }); return; }
-      set({ ...(await kept.add(to, rec)), target: to }); events.emit('keep', { rec, index: s.front }); say(`Saved in ${crate?.name}`);
+      set({ ...(await kept.add(to, rec)), target: to }); events.emit('keep', { rec, index: s.front }); say(`Saved in ${crate?.name}`, undefined, true);
     } catch (e) { say((e as Error).message); }
   },
   isKept: (rec: Rec | undefined, s: State = get()): Kept | undefined => (rec ? s.kept.find((k) => k.rec.id === rec.id && (!s.mine || k.crateId === s.mine)) : undefined),
