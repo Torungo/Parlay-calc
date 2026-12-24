@@ -2,6 +2,7 @@
  * Where things stand. One unit is the side of a sleeve. The crate's front sleeve stands on the origin and looks south, at the camera (see core/rig.ts).
  * Only numbers in, numbers out: nothing here moves by itself.
  */
+import { phone } from '../core/director';
 import { clamp, lerp, RAD } from '../core/math';
 
 /** A sleeve's board. */
@@ -61,8 +62,8 @@ export function pulledSpot(o: Spot, w: number, h: number, wide: boolean, open: n
     const left = w * 0.468, right = w - clamp(w * 0.033, 20, 56), room = right - left, a = Math.min(h * 0.57, room / 1.54), b = Math.min(h * 0.66, room);
     o.size = lerp(b, a, open); o.x = lerp(left + room * 0.5, left + (room - a * 1.54) / 2 + a / 2, open); o.y = h * 0.485;
   } else {
-    const a = Math.min(w * 0.62, h * 0.36), b = Math.min(w * 0.9, h * 0.44);
-    o.size = lerp(b, a, open); o.x = lerp(w / 2, w / 2 - a * 0.265, open); o.y = h * 0.31;
+    const { top, bottom } = phone(w, h), room = bottom - top, a = Math.min(w * 0.62, room * 0.94), b = Math.min(w * 0.9, room);
+    o.size = lerp(b, a, open); o.x = lerp(w / 2, w / 2 - a * 0.265, open); o.y = top + Math.min(room / 2, w * 0.46);
   }
 }
 

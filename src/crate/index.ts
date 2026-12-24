@@ -1,6 +1,6 @@
 /** The crate: what the store says, turned into sleeves that move; what the hand does, turned into words for the store. */
 import type { Rec } from '@shared/types';
-import { isWide } from '../core/director';
+import { isWide, phone } from '../core/director';
 import { clamp, TAU, vec3 } from '../core/math';
 import { rgbOf } from '../core/mood';
 import { LANDED } from '../core/rig';
@@ -21,7 +21,7 @@ export const createCrate = (stage: Stage): Layer => new Crate(stage);
 class Crate implements Layer {
   private pictures: Pictures; private bin: Bin; private paint: Paint; private wheel = new Wheel();
   private seen: State | null = null; private place = ''; private there = false; private dist = Infinity;
-  private scene: Scene = { pulled: false, turned: false, walled: false, w: 1, h: 1, wide: true, px: 0, py: 0 };
+  private scene: Scene = { pulled: false, turned: false, walled: false, w: 1, h: 1, wide: true, pack: 1, px: 0, py: 0 };
   /** What is in my crates: record to the crate it is in. */
   private tabs = new Map<number, Tab>();
   private discs = new Map<Sleeve, Disc>(); private spin = 0;
@@ -43,7 +43,7 @@ class Crate implements Layer {
     // A new crate, or the next records from the same search: old ones out, new ones in. My own crate, or records tucked in behind the front one: only what is different moves.
     if (this.there && s.dealt && s.deck !== bin.deck) { const same = this.dealt.place === place && (this.dealt.id === s.deckId || s.mine !== null); this.dealt = { place, id: s.deckId }; if (same) bin.change(s.deck, s.front); else bin.deal(s.deck, s.front); }
     else if (this.there && s.front !== bin.riffle.front && !(bin.riffle.leads && was?.front !== s.front && this.mine === s.front)) bin.riffle.to(s.front);
-    const v = this.scene; v.pulled = s.view === 'record'; v.turned = s.turned; if (v.walled !== s.wall) { v.walled = s.wall; this.size(); bin.hang(s.wall, v); }
+    const v = this.scene; v.pulled = s.view === 'record'; v.turned = s.turned; if (v.walled !== s.wall) { v.walled = s.wall; bin.hang(s.wall, v); }
   }
   private mine = -1; // the front I set myself
   private dealt = { place: '', id: -1 }; // the deck that stands in the crate
@@ -53,14 +53,14 @@ class Crate implements Layer {
     for (const k of s.kept) { const t = of.get(k.crateId); if (t && (!s.mine || k.crateId === s.mine)) this.tabs.set(k.rec.id, t); }
     this.bin.retab();
   }
-  private size(): void { const { width, height, pointer } = this.stage, v = this.scene; v.w = width; v.h = height; v.wide = isWide(width, height); v.px = pointer.x; v.py = pointer.y; }
+  private size(): void { const { width, height } = this.stage, v = this.scene; v.w = width; v.h = height; v.wide = isWide(width, height); v.pack = v.wide ? 1 : phone(width, height).pack; }
   /** The camera is nearly there, so the crate can come up. */
   private landing(): boolean { const { rig } = this.stage, d = rig.now.dist, closer = d < this.dist; this.dist = d; return rig.landed > 0.6 && (!rig.flying || (closer && d < LANDED.dist * 2.1)); }
 
   // ---------- Every frame ----------
   resize(): void { this.size(); }
   update(dt: number): boolean {
-    const { bin, stage, pictures } = this, s = useStore.getState(); this.size();
+    const { bin, stage, pictures, scene } = this, s = useStore.getState(); scene.px = stage.pointer.x; scene.py = stage.pointer.y;
     if (this.place && !this.there && this.landing() && s.dealt) { this.there = true; bin.box.to = 1; this.dealt.place = ''; if (!s.deck.length) bin.change(s.deck, 0); }
     if (s !== this.seen || (this.there && s.dealt && s.deck !== bin.deck)) this.see(s);
     if (!this.place && !bin.count && bin.box.still && !bin.flights.length) return pictures.step();
@@ -122,7 +122,7 @@ class Crate implements Layer {
 
   // ---------- The hand ----------
   touch(e: Touch): void {
-    const { bin, scene: v, stage, grab } = this, s = useStore.getState(); this.size(); if (!this.there) return;
+    const { bin, scene: v, stage, grab } = this, s = useStore.getState(); if (!this.there) return;
     if (v.pulled) { this.touchPulled(e); return; }
     if (v.walled) { this.touchWall(e); return; }
     const per = v.wide ? 120 : 92; // pixels for one sleeve
