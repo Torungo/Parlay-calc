@@ -192,7 +192,7 @@ export class Bin {
     matrix(s.m, o);
   }
   private write(v: Scene): void {
-    let n = 0; const near = this.riffle.at + 7;
+    let n = 0; const near = this.riffle.at + 1.5; // behind the front one nothing can be seen in the ground
     for (const f of this.flights) { this.fly(f, v); matrix(M, f.at); n = this.row(n, M, f.look, f.seed, 1, 1, 1.15, 0, null, 0, 0.4); }
     for (const s of this.by) if (s && s.out.x > 0.03) n = this.sleeve(n, s, 0);
     for (let pass = 0; pass < 2; pass++) {

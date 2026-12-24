@@ -19,6 +19,7 @@ describe('moving through the crate', () => {
   });
   it('comes to rest on a sleeve after a throw, at least one further', () => { for (const [v, dt] of [[3, 1 / 60], [18, 1 / 144], [-25, 1 / 30], [400, 1 / 60]]) { const r = at(30); r.push(0.1 * Math.sign(v)); r.release(v); run(r, 3, dt); expect(Number.isInteger(r.at)).toBe(true); expect((r.at - 30) * Math.sign(v)).toBeGreaterThanOrEqual(1); } });
   it('goes back when a sleeve was only lifted a little', () => { const r = at(5); r.push(0.3); r.release(0); run(r, 1); expect(r.at).toBe(5); });
+  it('stays in charge after a throw, until somebody names a sleeve', () => { const r = at(5); r.push(1.2); r.release(6); run(r, 2); expect(r.leads).toBe(true); expect(r.front).toBe(r.at); r.to(1); expect(r.leads).toBe(false); });
   it('lets go by itself when a trackpad falls silent', () => { const r = at(5); r.push(0.7, 'pad'); run(r, 0.5); expect(r.at).toBe(6); expect(r.held).toBe(false); });
 });
 describe('the wheel', () => {
