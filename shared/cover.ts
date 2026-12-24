@@ -32,10 +32,11 @@ export function findSquare(data: Uint8ClampedArray | Uint8Array, w = PICTURE_W, 
   for (let pass = 0; pass < 2 && Math.abs((x1 - x0) / (y1 - y0) - 1) > 0.05; pass++) {
     const mx = (x0 + x1) >> 1, my = (y0 + y1) >> 1;
     const T = color(mx, y0 + 1), B = color(mx, y1 - 2), L = color(x0 + 1, my), R = color(x1 - 2, my);
-    while (y0 < y1 - h * 0.3 && plain(x0, y0, 1, 0, x1 - x0, T)) y0++;
-    while (y1 > y0 + h * 0.3 && plain(x0, y1 - 1, 1, 0, x1 - x0, B)) y1--;
-    while (x0 < x1 - w * 0.2 && plain(x0, y0, 0, 1, y1 - y0, L)) x0++;
-    while (x1 > x0 + w * 0.2 && plain(x1 - 1, y0, 0, 1, y1 - y0, R)) x1--;
+    // A border is as wide on one side as on the other. What only one side has belongs to the cover: a clear sky, a dark corner.
+    let a = 0, b = 0; while (a < (y1 - y0) * 0.35 && plain(x0, y0 + a, 1, 0, x1 - x0, T)) a++; while (b < (y1 - y0) * 0.35 && plain(x0, y1 - 1 - b, 1, 0, x1 - x0, B)) b++;
+    const v = Math.min(a, b); y0 += v; y1 -= v; a = b = 0;
+    while (a < (x1 - x0) * 0.4 && plain(x0 + a, y0, 0, 1, y1 - y0, L)) a++; while (b < (x1 - x0) * 0.4 && plain(x1 - 1 - b, y0, 0, 1, y1 - y0, R)) b++;
+    const u = Math.min(a, b); x0 += u; x1 -= u;
   }
   const k = PICTURE_W / w, bw = x1 - x0, bh = y1 - y0;
   // Too little left is a dark cover or a line of text, not a border. Then the middle of the wide picture is the best guess.

@@ -26,6 +26,8 @@ class Picture {
 /** Everything there is to see of one record. */
 export class Look {
   tones: Tones | null;
+  /** The bare board, until more is known. */
+  readonly paper: number;
   /** No picture of the cover: a designed sleeve takes its place. */
   plain: boolean;
   /** Only because there was no connection. */
@@ -35,7 +37,7 @@ export class Look {
   /** For the back. undefined = not here yet. */
   tracks: readonly Track[] | null | undefined = undefined; asking = false;
   readonly cover = new Picture(this, 'cover'); readonly large = new Picture(this, 'large'); readonly back = new Picture(this, 'back'); readonly label = new Picture(this, 'label');
-  constructor(readonly rec: Rec) { this.plain = !rec.video; this.tones = this.plain ? print.tonesFor(rec) : rec.tones; }
+  constructor(readonly rec: Rec) { this.paper = print.paperFor(rec); this.plain = !rec.video; this.tones = this.plain ? print.tonesFor(rec) : rec.tones; }
   /** The record as its working video shows it. */
   get source(): Rec { return this.which === 1 ? { ...this.rec, video: this.rec.spare, spare: null, crop: null } : this.rec; }
 }
@@ -112,6 +114,8 @@ export class Pictures {
     } else if (p.state === 'asked') { p.px = a.px; p.row = 0; if (a.tones) look.tones = a.tones; if (a.is === 'cover' && look.which < 0) look.which = a.which; this.ready.push(p); }
     this.ask(); this.news();
   }
+  /** The card has forgotten everything, and somebody else takes over. */
+  close(): void { this.worker.terminate(); this.looks.clear(); }
   /** Once per frame: sends a little to the card, and draws at most one designed sleeve. Returns true while there is more to do. */
   step(): boolean {
     let room = LOAD;

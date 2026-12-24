@@ -34,7 +34,7 @@ void main() {
   float side = vTab.w; bool tab = mod(side, 2.0) > 0.5, back = side > 3.5, rim = side > 1.5 && !back;
   vec3 N = normalize(vN), V = normalize(uEye - vP); vec2 uv = vUv;
   // What the sleeve in front leaves open of the room: exact for a board as wide as this one.
-  vec2 d = vec2(vShade.x - uv.y, max(vShade.y, 0.004)); float c = d.x * inversesqrt(dot(d, d)), open = mix(1.0, 0.5 - 0.5 * c, vShade.z), shadow = mix(1.0, smoothstep(0.97, 0.45, c), vShade.z);
+  vec2 d = vec2(vShade.x - uv.y, max(vShade.y, 0.004)); float c = d.x * inversesqrt(dot(d, d)), open = mix(1.0, 0.5 - 0.5 * c, vShade.z), shadow = mix(1.0, smoothstep(1.0, -0.25, c), vShade.z); // the lamp is large, so the shadow on the next one is soft
   vec3 col = vTone.rgb; float shine = 0.0;
   if (tab) { col = vTab.rgb; }
   else if (rim) { col = mix(vec3(0.78, 0.74, 0.67), vTone.rgb, 0.42); open = mix(1.0, max(open, 0.7), vShade.z); }
@@ -47,17 +47,17 @@ void main() {
   ${mirror ? '' : `if (!tab && !rim) {
     float k = floor(vTone.a * 8.0); vec2 w = uv; if (mod(k, 2.0) > 0.5) w.x = 1.0 - w.x; if (mod(floor(k * 0.5), 2.0) > 0.5) w.y = 1.0 - w.y; if (k > 3.5) w = w.yx;
     vec4 m = texture(uWear, w); float much = vMore.z;
-    col = mix(col, vec3(0.8, 0.76, 0.69), smoothstep(1.0 - much, 1.18 - much, m.r) * 0.9); col = mix(col, col * 0.9 + 0.045, m.g * much); col *= 0.93 + 0.14 * m.b;
+    col = mix(col, vec3(0.8, 0.76, 0.69), smoothstep(1.0 - much, 1.18 - much, m.r) * 0.9); col = mix(col, col * 0.92 + 0.035, m.g * much * much); col *= 0.93 + 0.14 * m.b;
     vec2 e = min(uv, 1.0 - uv); float worn = min(e.x, e.y); shine = vMore.y * (0.55 + 0.6 * m.a);
     N = normalize(N + 0.05 * vMore.y * vec3(sin(uv.x * 9.0 + vTone.a * 40.0) * cos(uv.y * 6.0), sin(uv.y * 8.0 + vTone.a * 25.0) * 0.7, 0.0) * (0.5 + m.a));
   }`}
   float nl = dot(N, uLight), key = max(0.0, (nl + 0.18) / 1.18) * shadow, pool = back ? 1.0 : 1.12 - 0.36 * length(uv - vec2(0.26, 0.9));
-  vec3 light = uLamp * key * 3.0 * pool + (uFill * (0.14 + 0.16 * max(0.0, dot(N, normalize(vec3(0.8, 0.1, 0.6))))) + 0.1) * open * open;
+  vec3 light = uLamp * key * 3.25 * pool + (uFill * (0.14 + 0.16 * max(0.0, dot(N, normalize(vec3(0.8, 0.1, 0.6))))) + 0.1) * open * open;
   // Down between the walls it is dark.
-  light *= mix(1.0, exp(-max(0.0, ${(BOX.low + 0.02).toFixed(3)} - vP.y) * 7.0), smoothstep(-0.02, 0.05, vP.z) * step(vP.z, ${BOX.front.toFixed(3)}));
+  light *= mix(1.0, exp(-max(0.0, ${(BOX.low + 0.02).toFixed(3)} - vP.y) * 12.0), smoothstep(-0.02, 0.05, vP.z) * step(vP.z, ${BOX.front.toFixed(3)}));
   col *= light * vShade.w;
   col += uRim * glance(N, V) * 0.12 * open * vShade.w;
-  ${mirror ? 'col *= 0.9 * exp(-vP.y * 2.4);' : 'if (shine > 0.0) { float f = 0.04 + 0.96 * glance(N, V); col += lampIn(N, V, 0.26) * (f * 2.2 + 0.03) * shine * mix(vec3(1.0), uKey, 0.25) * vShade.w; }'}
+  ${mirror ? 'col *= 0.85 * exp(-vP.y * 3.6);' : 'if (shine > 0.0) { float f = 0.04 + 0.96 * glance(N, V); col += lampIn(N, V, 0.26) * (f * 2.2 + 0.03) * shine * mix(vec3(1.0), uKey, 0.25) * vShade.w; }'}
   o = vec4(dither(toScreen(col)), 1.0);
 }`;
 
@@ -78,9 +78,9 @@ void main() {
   float fine = mix(0.5, rings(r, 240.0), clamp(1.5 - px * 240.0, 0.0, 1.0)), wide = rings(r, 34.0), song = rings(r, 7.0);
   float beat = hash(floor(vec2(r * 60.0, atan(uq.y, uq.x) * 9.0))) * 0.5; // a little unrest in the grooves that goes round with the disc
   play *= 1.0 - gap;
-  vec3 H = normalize(uLight + V); float s = mix(0.045, 0.085 + 0.05 * song, play), h = dot(T, H) / s, streak = exp(-h * h * 0.5) * mix(0.25, 0.55 + 0.45 * fine + 0.25 * wide + 0.12 * beat, play) * smoothstep(0.0, 0.4, dot(N, uLight) + 0.2);
+  vec3 H = normalize(uLight + V); float s = mix(0.04, 0.06 + 0.045 * song, play), h = dot(T, H) / s, streak = exp(-h * h * 0.5) * mix(0.25, 0.55 + 0.45 * fine + 0.25 * wide + 0.12 * beat, play) * smoothstep(0.0, 0.4, dot(N, uLight) + 0.2);
   vec3 L2 = normalize(mat3(transpose(mat3(uView))) * vec3(0.75, 0.35, 0.55)), H2 = normalize(L2 + V); float h2 = dot(T, H2) / (s * 1.15);
-  col = vec3(0.0045) + uLamp * 0.5 * streak + uRim * 0.13 * exp(-h2 * h2 * 0.5) * (0.5 + 0.5 * fine) + lampIn(N, V, 0.4) * vec3(0.012);
+  col = vec3(0.0045) + uLamp * 0.62 * streak + uRim * 0.13 * exp(-h2 * h2 * 0.5) * (0.5 + 0.5 * fine) + lampIn(N, V, 0.4) * vec3(0.012);
   col += uLamp * 0.35 * smoothstep(0.988, 0.997, r) * pow(clamp(dot(normalize(B + N * 0.6), uLight), 0.0, 1.0), 3.0);
   if (r < uLabel + px) {
     vec3 paper = uTone; if (uHasLabel >= 0.0) paper = texture(uSmall, vec3(q.x / uLabel * 0.5 + 0.5, 0.5 - q.y / uLabel * 0.5, uHasLabel), -0.6).rgb;
@@ -110,12 +110,12 @@ void main() {
     vec3 col = uKey * (0.035 + 1.1 * corner + 0.5 * run * up + 0.3 * back * left * up) + uLamp * (0.5 * corner * corner + 0.16 * run * up); o = vec4(dither(toScreen(col * line * uDim)) * fade, fade); return;
   }
   float f = 0.04 + 0.96 * glance(N, V), edge = abs(N.x) > 0.5 ? ridge(p.z) - p.y : min(CORNER.y - p.y, CORNER.x - abs(p.x)), leak = exp(-max(0.0, edge) * 42.0) * (abs(N.x) > 0.5 || front > 0.5 ? 1.0 : 0.0);
-  vec3 col = uKey * leak * (0.02 + 0.32 * corner + 0.12 * run) + uRim * f * 0.05 + lampIn(N, V, 0.6) * 0.01;
+  vec3 col = uKey * leak * (0.015 + 0.2 * corner + 0.08 * run) + (uRim * f * 0.03 + lampIn(N, V, 0.6) * 0.005) * step(0.5, N.z);
   if (uSeen > 0.0 && N.z > 0.9 && front > 0.5) { // the foot of the front sleeve, once more, upside down
     vec3 d = vP - uEye, q = uEye + d * (-uEye.z / d.z); float v = ${BOX.floor.toFixed(3)} - q.y; vec2 uv = vec2(q.x + 0.5, 1.0 - v);
     if (v > 0.0 && abs(q.x) < 0.5) { vec3 c = mix(uTone, texture(uSmall, vec3(uv, uShow.x), 1.5).rgb, uShow.y); if (uShow.w > 0.0) c = mix(c, texture(uBig, vec3(uv, uShow.z), 2.0).rgb, uShow.w); col += c * uLamp * exp(-v * 11.0) * 0.16 * uSeen; }
   }
-  o = vec4(toScreen(col * uDim) * fade, (0.4 + 0.3 * f) * fade);
+  o = vec4(toScreen(col * uDim) * fade, (0.46 + 0.3 * f) * fade);
 }`;
 
 /** The dark under things that stand on the ground. */

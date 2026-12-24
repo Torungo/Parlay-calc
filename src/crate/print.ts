@@ -5,6 +5,7 @@
  */
 import type { Rec, Tones, Track } from '@shared/types';
 import { drawLine, fit, type Fit } from '../core/fit';
+import { TAU } from '../core/math';
 import { css, fromLch, toLch } from '../core/mood';
 import { random } from './pixels';
 import type { Kind } from './pictures.worker';
@@ -19,6 +20,10 @@ const setOf = (rec: Rec) => SETS[seedOf(rec.id) % SETS.length];
 /** What the room takes from a designed sleeve. */
 export const tonesFor = (rec: Rec): Tones => { const [paper, ink, second] = setOf(rec), strong = [paper, second, ink].sort((a, b) => toLch(b)[1] - toLch(a)[1]); return [strong[0], strong[1], strong[2]]; };
 
+/** Plain board, as it comes from the mill: what a sleeve looks like before its picture is there. */
+const BOARDS = [0xb9a78a, 0xcdbf9f, 0xa8977c, 0xc4b7a2, 0x9d917f, 0xbca27c, 0xd2c6ad] as const;
+export const paperFor = (rec: Rec): number => BOARDS[seedOf(rec.id) % BOARDS.length];
+
 const S = 720;
 type Pen = CanvasRenderingContext2D;
 let pen: Pen | null = null;
@@ -26,9 +31,11 @@ const TEXT = '"Instrument Sans Variable", system-ui, sans-serif';
 
 /** What is left of a line of type when it is measured: how it is stretched, and how far it reaches above and below its foot. */
 type Line = { text: string; f: Fit; up: number; down: number };
+/** These letters all have the same height; others have to be measured. */
+const LATIN = /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u;
 function line(c: Pen, text: string, w: number, like: number, max: number): Line {
-  const f = fit(text, w, { like, max }); c.font = `850 ${f.size}px "Anybody Variable", "Arial Black", sans-serif`; const t = c.measureText(text), latin = /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(text);
-  return { text, f, up: latin ? f.size * 0.7 : t.actualBoundingBoxAscent, down: latin ? 0 : Math.max(0, t.actualBoundingBoxDescent) };
+  const f = fit(text, w, { like, max }); if (LATIN.test(text)) return { text, f, up: f.size * 0.7, down: 0 };
+  c.font = `850 ${f.size}px "Anybody Variable", "Arial Black", sans-serif`; const t = c.measureText(text); return { text, f, up: t.actualBoundingBoxAscent, down: Math.max(0, t.actualBoundingBoxDescent) };
 }
 /** Breaks words into `k` lines that are as equally long as they can be. */
 export function breakInto(words: readonly string[], k: number): string[] {
@@ -56,6 +63,9 @@ const small = (c: Pen, text: string, x: number, y: number, size = 19, align: Can
 /** Label and number, left and right. Only what is known. */
 function foot(c: Pen, rec: Rec, y: number, x0 = 40, x1 = S - 40): void { if (rec.label) small(c, rec.label, x0, y, 19, 'left', (x1 - x0) * 0.6); const right = [rec.catno, rec.year].filter(Boolean).join('   '); if (right) small(c, right, x1, y, 19, 'right', (x1 - x0) * 0.4); }
 
+/** As much of a text as fits, and three dots. */
+function cut(c: Pen, text: string, size: number, max: number): string { c.font = `600 ${size}px ${TEXT}`; if (c.measureText(text).width <= max) return text; let n = text.length; while (n > 1 && c.measureText(`${text.slice(0, n)}…`).width > max) n--; return `${text.slice(0, n).trimEnd()}…`; }
+
 type Print = (c: Pen, rec: Rec, artist: string, title: string, ink: string, second: string, r: () => number, over: GlobalCompositeOperation) => void;
 const LAYOUTS: readonly Print[] = [
   // All type, edge to edge.
@@ -66,17 +76,19 @@ const LAYOUTS: readonly Print[] = [
   },
   // The sleeve of a single, with rings around the hole and the label showing through.
   (c, rec, artist, title, ink, second, r, over) => {
-    const m = S / 2, n = 4 + Math.floor(r() * 3), a = block(c, artist, S - 72, 116, 10, 2), b = block(c, title, S - 72, 84, 10, 2);
-    c.save(); c.globalCompositeOperation = over; c.fillStyle = second; for (let k = n; k > 0; k--) { c.beginPath(); c.arc(m, m, 118 + k * 30, 0, 7); c.arc(m, m, 118 + k * 30 - 15, 0, 7, true); c.fill(); } c.restore();
-    c.fillStyle = ink; c.beginPath(); c.arc(m, m, 116, 0, 7); c.fill();
-    c.fillStyle = second; c.beginPath(); c.arc(m, m, 104, 0, 7); c.fill(); c.fillStyle = ink; c.beginPath(); c.arc(m, m, 11, 0, 7); c.fill();
+    const m = S / 2, n = 2 + Math.floor(r() * 2), a = block(c, artist, S - 72, 112, 10, 2), b = block(c, title, S - 72, 84, 10, 2);
+    c.save(); c.globalCompositeOperation = over; c.fillStyle = second; for (let k = n; k > 0; k--) { c.beginPath(); c.arc(m, m, 118 + k * 30, 0, TAU); c.closePath(); c.moveTo(m + 103 + k * 30, m); c.arc(m, m, 103 + k * 30, 0, TAU, true); c.closePath(); c.fill(); } c.restore();
+    c.fillStyle = ink; c.beginPath(); c.arc(m, m, 116, 0, TAU); c.fill();
+    c.fillStyle = second; c.beginPath(); c.arc(m, m, 104, 0, TAU); c.fill(); c.fillStyle = ink; c.beginPath(); c.arc(m, m, 11, 0, TAU); c.fill();
     c.fillStyle = ink; put(c, a, 36, 36, S - 72, 10); put(c, b, 36, S - 60 - heightOf(b, 10), S - 72, 10); foot(c, rec, S - 24, 38, S - 38);
   },
-  // The title said again and again, wider each time.
+  // The title said again and again, larger each time.
   (c, rec, artist, title, ink, second, r) => {
-    const x = 36, w = S - 72, short = title.length > 22 ? breakInto(title.split(/\s+/), 2) : [title], n = short.length > 1 ? 3 : 6, h = 548; let y = 92; const grow = r() < 0.5;
-    c.fillStyle = ink; const a = block(c, artist, w, 44, 6, 1); put(c, a, x, 36, w, 6);
-    for (let k = 0; k < n; k++) for (const s of short) { const share = (grow ? k + 1.4 : n - k + 0.4) / ((n * (n + 1)) / 2 + n * 0.4) / short.length, high = h * share - 8, [l] = block(c, s, w, high, 0, 1), sy = high / (l.up + l.down); c.save(); c.translate(0, y); c.scale(1, sy); c.fillStyle = k % 2 ? second : ink; put(c, [l], x, 0, w, 0); c.restore(); y += high + 8; }
+    const w = S - 72, words = title.split(/\s+/), rows = title.length > 18 ? breakInto(words, Math.min(words.length, title.length > 34 ? 3 : 2)) : [title], ls = rows.map((t) => line(c, t, w, 96, 150)), one = heightOf(ls, 10), n = Math.max(2, Math.min(7, Math.round(560 / (one + 10)))), up = r() < 0.5;
+    c.fillStyle = ink; put(c, block(c, artist, w, 44, 6, 1), 36, 36, w, 6);
+    // Every time a little larger; all of them together fill the sleeve.
+    const share = Array.from({ length: n }, (_, k) => 1 + (up ? k : n - 1 - k) * 0.28), sum = share.reduce((a, b) => a + b, 0), free = S - 100 - 60 - (n - 1) * 12; let y = 100;
+    share.forEach((q, k) => { const high = (free * q) / sum, z = Math.min(1, high / one); c.save(); c.translate(36, y); c.scale(z, high / one); c.fillStyle = k % 2 ? second : ink; put(c, ls, 0, 0, w, 10); c.restore(); y += high + 12; });
     c.fillStyle = ink; foot(c, rec, S - 26, 38, S - 38);
   },
   // The name on its side, as tall as the sleeve.
@@ -88,16 +100,16 @@ const LAYOUTS: readonly Print[] = [
   // One large form, and the words over it.
   (c, rec, artist, title, ink, second, r, over) => {
     const k = Math.floor(r() * 4), w = S - 72; c.save(); c.globalCompositeOperation = over; c.fillStyle = second; c.beginPath();
-    if (k === 0) c.arc(S * 0.64, S * 0.4, S * 0.33, 0, 7); else if (k === 1) { c.moveTo(0, 0); c.arc(0, 0, S * 0.86, 0, Math.PI / 2); } else if (k === 2) for (let i = 0; i < 5; i++) c.rect(S * (0.06 + i * 0.19), S * 0.06, S * 0.12, S * (0.86 - Math.abs(i - 2 + r()) * 0.17)); else { c.arc(S * 0.5, S * 0.62, S * 0.45, Math.PI, 0); c.rect(S * 0.05, S * 0.66, S * 0.9, S * 0.035); c.rect(S * 0.05, S * 0.72, S * 0.9, S * 0.02); }
+    if (k === 0) c.arc(S * 0.64, S * 0.4, S * 0.33, 0, TAU); else if (k === 1) { c.moveTo(0, 0); c.arc(0, 0, S * 0.86, 0, Math.PI / 2); } else if (k === 2) for (let i = 0; i < 5; i++) c.rect(S * (0.06 + i * 0.19), S * 0.06, S * 0.12, S * (0.86 - Math.abs(i - 2 + r()) * 0.17)); else { c.arc(S * 0.5, S * 0.62, S * 0.45, Math.PI, 0); c.rect(S * 0.05, S * 0.66, S * 0.9, S * 0.035); c.rect(S * 0.05, S * 0.72, S * 0.9, S * 0.02); }
     c.fill(); c.restore(); const a = block(c, artist, w, 214, 12, 3), b = block(c, title, w * 0.62, 84, 9, 2), y = S - 62 - heightOf(a, 12);
     c.fillStyle = ink; put(c, a, 36, y, w, 12); put(c, b, 36, y - 22 - heightOf(b, 9), w * 0.62, 9); foot(c, rec, S - 26, 38, S - 38);
   },
   // Almost nothing: a sticker on a plain sleeve.
-  (c, rec, artist, title, ink, second, r) => {
+  (c, rec, artist, title, _ink, second, r) => {
     const w = 372, a = block(c, artist, w - 48, 104, 9, 3), b = block(c, title, w - 48, 62, 8, 2), h = 24 + heightOf(a, 9) + 22 + heightOf(b, 8) + 52, x = r() < 0.5 ? S - w - 58 : 58, y = r() < 0.6 ? 62 : S - h - 62;
     c.save(); c.translate(x + w / 2, y + h / 2); c.rotate((r() - 0.5) * 0.07); c.translate(-w / 2, -h / 2); c.shadowColor = 'rgb(0 0 0 / 0.35)'; c.shadowBlur = 9; c.shadowOffsetY = 3; c.fillStyle = '#f3ecdd'; c.fillRect(0, 0, w, h); c.shadowColor = 'transparent';
     c.fillStyle = '#1b1714'; put(c, a, 24, 24, w - 48, 9); put(c, b, 24, 24 + heightOf(a, 9) + 22, w - 48, 8); foot(c, rec, h - 18, 25, w - 25); c.restore();
-    c.strokeStyle = second; c.globalAlpha = 0.9; c.lineWidth = 7; c.strokeRect(24, 24, S - 48, S - 48); c.globalAlpha = 1; void ink;
+    c.strokeStyle = second; c.globalAlpha = 0.9; c.lineWidth = 7; c.strokeRect(24, 24, S - 48, S - 48); c.globalAlpha = 1;
   },
 ];
 function sleeve(c: Pen, rec: Rec): void {
@@ -114,8 +126,10 @@ function back(c: Pen, rec: Rec, tones: Tones | null, tracks: readonly Track[] | 
   const a = block(c, rec.artist, w, 74, 8, 2), b = block(c, rec.title, w, 58, 8, 2); let y = put(c, a, x, 46, w, 8) + 18; c.fillStyle = strong; y = put(c, b, x, y, w, 8) + 40; c.fillStyle = ink;
   if (tracks) {
     const side = (t: Track) => /^[A-Z]+/i.exec(t.position)?.[0].toUpperCase() ?? '', second = side(tracks[0]) && tracks.some((t) => side(t) !== side(tracks[0])), left = second ? tracks.filter((t) => side(t) <= 'A') : tracks.slice(0, tracks.length > 7 ? Math.ceil(tracks.length / 2) : 99), rest = tracks.filter((t) => !left.includes(t));
-    const cols = rest.length ? [left, rest] : [left], cw = cols.length > 1 ? (w - 40) / 2 : w * 0.72, most = Math.max(...cols.map((l) => l.length)), size = Math.max(13, Math.min(24, (S - 92 - y) / most / 1.62));
-    cols.forEach((list, i) => { let ty = y + size; const tx = x + i * (cw + 40); for (const t of list) { small(c, t.position, tx, ty, size * 0.8, 'left', size * 1.7); small(c, t.title, tx + size * 1.9, ty, size, 'left', cw - size * 1.9 - (t.duration ? size * 2.6 : 0)); if (t.duration) small(c, t.duration, tx + cw, ty, size * 0.8, 'right'); ty += size * 1.62; } });
+    const cols = rest.length ? [left, rest] : [left], cw = cols.length > 1 ? (w - 40) / 2 : w * 0.72, most = Math.max(...cols.map((l) => l.length)); let size = Math.max(13, Math.min(24, (S - 92 - y) / most / 1.62));
+    // Rather a little smaller than cut off, but never too small to read.
+    const room = (t: Track, z: number) => cw - z * 1.9 - (t.duration ? z * 2.4 : 0), fits = (z: number) => tracks.every((t) => cut(c, t.title, z, room(t, z)) === t.title); while (size > 17 && !fits(size)) size -= 1;
+    cols.forEach((list, i) => { let ty = y + size; const tx = x + i * (cw + 40); for (const t of list) { small(c, t.position, tx, ty, size * 0.8, 'left', size * 1.7); small(c, cut(c, t.title, size, room(t, size)), tx + size * 1.9, ty, size); if (t.duration) small(c, t.duration, tx + cw, ty, size * 0.8, 'right'); ty += size * 1.62; } });
   }
   c.fillRect(x, S - 78, w, 2); foot(c, rec, S - 46, x, S - x);
 }

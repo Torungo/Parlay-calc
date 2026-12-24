@@ -1,4 +1,5 @@
 /** Draws the crate: sleeves in one call, then the discs, then the glass over them. Knows nothing about records. */
+import type { Track } from '@shared/types';
 import { buffer, program, type GL, type Program } from '../core/gl';
 import type { Stage } from '../core/stage';
 import { type Bin, MOST, OUT, type Sleeve, STRIDE } from './bin';
@@ -8,7 +9,9 @@ import { BOX_F, BOX_V, DISC_F, DISC_V, SHADOW_F, SHADOW_V, SLEEVE_V, sleeveF } f
 import { boxMesh, discMesh, sleeveMesh } from './shapes';
 
 /** What the disc of a sleeve looks like and how it is turned. */
-export type Disc = { angle: number; gaps: readonly number[]; label: number; hole: number; tone: readonly [number, number, number] };
+export type Disc = { of: Sleeve; angle: number; gaps: readonly number[]; /** the songs the gaps were worked out from */ from: readonly Track[] | null | undefined; single: boolean; label: number; hole: number; tone: readonly [number, number, number] };
+/** The lamp over my shoulder, nearly white. */
+const WARM = [1, 0.965, 0.905] as const;
 const NAMES = ['iX', 'iY', 'iZ', 'iPic', 'iShade', 'iTone', 'iMore', 'iTab'] as const;
 
 export class Paint {
@@ -42,7 +45,7 @@ export class Paint {
   /** Once per frame, before anything is drawn: the lamp's color and the sleeves' places. */
   ready(bin: Bin): void {
     const { gl, stage: { mood } } = this, top = Math.max(mood.key[0], mood.key[1], mood.key[2], 1e-3);
-    for (let i = 0; i < 3; i++) this.lamp[i] = [1, 0.955, 0.885][i] * 0.84 + (mood.key[i] / top) * 0.16; // nearly white, or no cover would keep its colors
+    for (let i = 0; i < 3; i++) this.lamp[i] = WARM[i] * 0.86 + (mood.key[i] / top) * 0.14; // nearly white, or no cover would keep its colors
     if (bin.count) { gl.bindBuffer(gl.ARRAY_BUFFER, this.rows); gl.bufferSubData(gl.ARRAY_BUFFER, 0, bin.data, 0, bin.count * STRIDE); gl.bindBuffer(gl.ARRAY_BUFFER, null); }
   }
   /** Upside down, for the polished ground. */
@@ -51,17 +54,17 @@ export class Paint {
     if (bin.near) { this.shelves(); this.room(this.mirror); gl.uniform1f(this.mirror.u.uFlip, -1); gl.bindVertexArray(this.mirrorVao); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.sleeveN, bin.near); }
     this.glass(bin, -1); gl.frontFace(gl.CCW); gl.bindVertexArray(null);
   }
-  draw(bin: Bin, discs: ReadonlyMap<Sleeve, Disc>): void {
+  draw(bin: Bin, discs: readonly Disc[]): void {
     const { gl } = this;
     if (bin.box.x > 0.01) {
       const p = this.shadow; p.use(); gl.uniformMatrix4fv(p.u.uViewProj, false, this.stage.rig.viewProj); gl.uniform4f(p.u.uBox, 0, (BOX.front + BOX.back) / 2, BOX.half + BOX.glass, (BOX.front - BOX.back) / 2); gl.uniform1f(p.u.uDark, Math.min(1, bin.box.x));
       gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.enable(gl.CULL_FACE); gl.depthMask(true); gl.disable(gl.BLEND);
     }
     if (bin.count) { this.shelves(); this.room(this.sleeves); gl.uniform1f(this.sleeves.u.uFlip, 1); gl.bindVertexArray(this.sleeveVao); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.sleeveN, bin.count); }
-    if (discs.size) {
+    if (discs.length) {
       const p = this.disc; this.room(p); gl.bindVertexArray(this.discVao); gl.disable(gl.CULL_FACE);
-      for (const [s, d] of discs) {
-        if (s.disc.x < 0.004) continue; const m = s.m; gl.uniform4f(p.u.uX, m[0], m[1], m[2], m[3]); gl.uniform4f(p.u.uY, m[4], m[5], m[6], m[7]); gl.uniform4f(p.u.uZ, m[8], m[9], m[10], m[11]);
+      for (const d of discs) {
+        const s = d.of, m = s.m; if (s.disc.x < 0.004) continue; gl.uniform4f(p.u.uX, m[0], m[1], m[2], m[3]); gl.uniform4f(p.u.uY, m[4], m[5], m[6], m[7]); gl.uniform4f(p.u.uZ, m[8], m[9], m[10], m[11]);
         gl.uniform2f(p.u.uAt, s.disc.x * OUT, 0); gl.uniform1f(p.u.uR, 0.479); gl.uniform1f(p.u.uLabel, d.label); gl.uniform1f(p.u.uHole, d.hole); gl.uniform1f(p.u.uHasLabel, s.look.label.layer); gl.uniform1f(p.u.uDim, s.light); gl.uniform3f(p.u.uTone, d.tone[0], d.tone[1], d.tone[2]); gl.uniform2f(p.u.uTurn, Math.cos(d.angle), Math.sin(d.angle));
         this.gaps.set(d.gaps); gl.uniform1i(p.u.uGaps, d.gaps.length); gl.uniform1fv(p.u.uGap, this.gaps); gl.drawArrays(gl.TRIANGLES, 0, this.discN);
       }
