@@ -33,6 +33,8 @@ export class Rig {
   /** Matrices of this frame. `planet` takes a point on the unit sphere (see `sphere`) into the world. */
   readonly view = mat4(); readonly proj = mat4(); readonly viewProj = mat4(); readonly inverse = mat4(); readonly planet = mat4();
   readonly eye = vec3();
+  /** Where the main light comes from, as a direction in the world with length 1. It hangs over my left shoulder and comes along with the camera, so the planet turns under a light that stands still. */
+  readonly light = vec3();
   aspect = 1.6; near = 0.05; far = 1000;
   /** 0 in orbit, 1 at the crate. */
   landed = 0;
@@ -94,6 +96,7 @@ export class Rig {
     this.landed = smooth(0, 1, 1 - clamp(Math.log(Math.max(h, 1e-4) / 0.12) / Math.log(3.2 / 0.12)));
     this.near = Math.max(0.05, h > 0.3 ? dist * 0.55 : 0.05); this.far = dist + s.radius * 2.2 + 40;
     lookAt(this.view, this.eye, this.target, this.up);
+    const v = this.view, [lx, ly, lz] = LIGHT; set3(this.light, v[0] * lx + v[1] * ly + v[2] * lz, v[4] * lx + v[5] * ly + v[6] * lz, v[8] * lx + v[9] * ly + v[10] * lz);
     perspective(this.proj, s.fov * RAD, this.aspect, this.near, this.far, s.sx + n.sx, s.sy + n.sy);
     multiply(this.viewProj, this.proj, this.view); invert(this.inverse, this.viewProj);
     // Unit sphere to world: turn the place to the top, make it as large as it is, hang it under the origin.
@@ -123,7 +126,7 @@ export class Rig {
   /** Where a point of the world is on the screen: -1..1, and its depth. Behind the camera, depth is above 1. */
   onScreen(o: Vec3, x: number, y: number, z: number): Vec3 { return project(o, this.viewProj, x, y, z); }
 }
-const FROM = vec3(), DIR = vec3();
+const FROM = vec3(), DIR = vec3(), LIGHT = [-0.52, 0.7, 0.49] as const; // right, up, toward me
 
 /** A place on the unit sphere. */
 export const sphere = (o: Vec3 | number[], lon: number, lat: number, at = 0, r = 1): void => { const l = lon * RAD, p = lat * RAD, c = Math.cos(p) * r; o[at] = c * Math.sin(l); o[at + 1] = Math.sin(p) * r; o[at + 2] = c * Math.cos(l); };

@@ -18,6 +18,11 @@ export type Touch = {
 export interface Layer {
   /** Before anything is drawn. Return true while something in this layer still moves, so the next frame comes. */
   update(dt: number, now: number): boolean;
+  /**
+   * Drawn before everything else, for what is seen in the polished ground: things that stand on it, upside down (y becomes -y).
+   * After this the depth is cleared, and the planet's ground is laid over it, letting some of it through near the origin.
+   */
+  under?(): void;
   draw(): void;
   resize?(): void;
   /** Only the layer in charge gets these, see `Stage.lead`. */
@@ -88,6 +93,7 @@ export class Stage {
   draw(): void {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (this.quality && this.rig.landed > 0.2) { for (const l of this.layers) l.under?.(); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); }
     for (const l of this.layers) l.draw();
   }
 
