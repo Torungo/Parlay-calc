@@ -26,13 +26,20 @@ jobs:
       - name: Get the newest file
         run: |
           mkdir -p "$RUNNER_TEMP/in"; cd "$RUNNER_TEMP/in"
-          # https://data.discogs.com lists the files and says: "made available under the CC0 No Rights Reserved license".
+          # Discogs lists the files on https://data.discogs.com, "made available under the CC0 No Rights Reserved license". They lie in its public
+          # storage at Amazon. This says who is asking, and takes the newest month there is.
+          agent="WorldCrate/1.0 (+https://github.com/${{ github.repository }})"
+          get() { curl -fL -A "$agent" -sS "$@"; }
           for back in 0 1 2 3; do
-            day=$(date -u -d "$(date -u +%Y-%m-01) -$back month" +%Y%m01); at="https://data.discogs.com/?download=data%2F${day:0:4}%2Fdiscogs_${day}"
-            if curl -sfL "${at}_CHECKSUM.txt" -o sums.txt && grep -q "_${day}_releases" sums.txt; then break; fi
+            day=$(date -u -d "$(date -u +%Y-%m-01) -$back month" +%Y%m01)
+            for at in "https://data.discogs.com/?download=data%2F${day:0:4}%2Fdiscogs_${day}" "https://discogs-data-dumps.s3.us-west-2.amazonaws.com/data/${day:0:4}/discogs_${day}"; do
+              echo "$(curl -sL -A "$agent" -o sums.txt -w '%{http_code}' "${at}_CHECKSUM.txt") ${at}_CHECKSUM.txt"
+              if grep -q "_${day}_releases" sums.txt; then break 2; fi
+            done
           done
+          grep -q "_${day}_releases" sums.txt || { head -c 600 sums.txt; exit 1; }
           echo "file of $day"; echo "DAY=$day" >> "$GITHUB_ENV"; cat sums.txt
-          curl -fL --retry 20 --retry-all-errors --retry-delay 5 -C - -sS -o releases.xml.gz "${at}_releases.xml.gz"
+          get --retry 20 --retry-all-errors --retry-delay 5 -C - -o releases.xml.gz "${at}_releases.xml.gz"
           ls -l releases.xml.gz
           want=$(grep releases sums.txt | cut -c1-64); [ "$(sha256sum releases.xml.gz | cut -c1-64)" = "$want" ] && echo "complete"
       - name: Look at the beginning
