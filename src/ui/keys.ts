@@ -37,8 +37,9 @@ export function useFocusKept(scene: string, opener: string | null): void {
 const typing = (e: Element | null): boolean => e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement || e instanceof HTMLSelectElement;
 export function useKeys(): void {
   useEffect(() => {
+    // `at` is where the key was pressed. The focus may have moved on already: Enter in a name lets go of the field.
     const on = (e: KeyboardEvent): void => {
-      const s = useStore.getState(), at = document.activeElement, seek = (e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey);
+      const s = useStore.getState(), at = e.target instanceof Element ? e.target : null, seek = (e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey);
       if (seek) { e.preventDefault(); go.panel('search'); return; }
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') { if (open.length) open[open.length - 1](); else if (typing(at) && s.panel !== 'search') (at as HTMLElement).blur(); else go.back(); return; }
