@@ -32,7 +32,7 @@ export function follow(now: Facing, held: Facing, q: Vec3): void {
   const over = Math.cos((held.lon - now.lon) * RAD) < 0; // I hold a place beyond the pole
   const d = over ? 180 - Math.asin(away) / RAD : Math.asin(away) / RAD, u = c * Math.cos(d * RAD);
   now.lon = held.lon - d; const lat = (Math.atan2(s, u) + Math.atan2(q[2], q[1])) / RAD;
-  now.lat = clamp(((lat + 540) % 360) - 180, -TILT, TILT);
+  now.lat = clamp(now.lat + turn(now.lat, lat), -TILT, TILT); // the shorter way, or a pull far over the pole would end at the other one
 }
 
 /** Thrown up to speed, two turns, and braked so that it stops on the spot. Starts with the speed it has. */
