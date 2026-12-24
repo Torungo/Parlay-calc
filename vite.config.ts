@@ -24,9 +24,18 @@ const policy = (): Plugin => ({
   transformIndexHtml: (html) => html.replace('<!-- policy -->', `<meta http-equiv="Content-Security-Policy" content="${Object.entries(POLICY).map((p) => p.join(' ')).join('; ')}" />`),
 });
 
+/** What the first picture needs is asked for at once, not only when the script has been read: the two fonts, the counts, the shapes of the countries. */
+const early = (): Plugin => ({
+  name: 'early', apply: 'build', enforce: 'post',
+  transformIndexHtml: (_html, { bundle }) => {
+    const files = Object.keys(bundle ?? {}), one = (re: RegExp) => files.filter((f) => re.test(f)), tag = (href: string, as: string, type?: string) => ({ tag: 'link', attrs: { rel: 'preload', href: `./${href}`, as, crossorigin: true, ...(type ? { type } : {}) }, injectTo: 'head' as const });
+    return [...one(/(anybody-latin-wdth-normal|instrument-sans-latin-wght-normal).*\.woff2$/).map((f) => tag(f, 'font', 'font/woff2')), tag('records/index.json', 'fetch'), ...one(/\/land.*\.(bin|gz)$/).map((f) => tag(f, 'fetch'))];
+  },
+});
+
 export default defineConfig({
   base: './', // works at any address, so also in a folder of a GitHub page
-  plugins: [react(), policy()],
+  plugins: [react(), policy(), early()],
   resolve: { alias: { '@shared': at('./shared'), '@': at('./src') } },
   build: { target: 'es2022', chunkSizeWarningLimit: 1200, assetsInlineLimit: 0 },
   worker: { format: 'es' },

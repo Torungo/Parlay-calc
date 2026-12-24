@@ -176,7 +176,9 @@ func candidate(r Release, f *facts) (*Candidate, string) {
 	if len(c.Videos) > 0 {
 		s += 2.2 + 0.4*math.Min(3, math.Log2(float64(len(videos))))
 	}
-	s += 0.45 * math.Min(5, math.Log2(float64(c.Versions)))
+	// A few versions say that a record is loved. Hundreds say that everybody has it already, and this is a site for digging.
+	v := math.Log2(float64(c.Versions))
+	s += 0.45*math.Min(4, v) - 0.55*math.Max(0, v-5)
 	if c.Last-c.Year >= 15 && c.Year > 0 && c.Last >= 1995 {
 		s += 0.6 // brought out again a generation later: somebody dug this one up
 	}
