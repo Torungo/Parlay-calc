@@ -5,20 +5,28 @@ export type Program = { id: WebGLProgram; use(): void; u: Record<string, WebGLUn
 const HEAD = '#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2DArray;\n';
 
 /** Compiles a pair of shaders. `u.uName` and `a.aName` hold every uniform and attribute that is in use. Write shaders without the #version line. */
-export function program(gl: GL, vertex: string, fragment: string): Program {
+export const program = (gl: GL, vertex: string, fragment: string): Program => programSoon(gl, vertex, fragment).get();
+/** The same without waiting for it: the browser compiles beside the page where it can. `ready` says whether it is done, `get` waits if it must. */
+export function programSoon(gl: GL, vertex: string, fragment: string): { ready(): boolean; get(): Program } {
   const id = gl.createProgram()!, parts = [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]].map(([type, src]) => {
     const s = gl.createShader(type as number)!; gl.shaderSource(s, HEAD + src); gl.compileShader(s); gl.attachShader(id, s); return s;
   });
-  gl.linkProgram(id);
-  if (!gl.getProgramParameter(id, gl.LINK_STATUS) && !gl.isContextLost()) {
-    const why = parts.map((s) => gl.getShaderInfoLog(s)).filter(Boolean).join('\n') || gl.getProgramInfoLog(id);
-    throw new Error(`Shader: ${why}`);
-  }
-  parts.forEach((s) => gl.deleteShader(s));
-  const u: Program['u'] = {}, a: Program['a'] = {};
-  for (let i = 0; i < gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(id, i)!.name.replace(/\[0\]$/, ''); u[n] = gl.getUniformLocation(id, n); }
-  for (let i = 0; i < gl.getProgramParameter(id, gl.ACTIVE_ATTRIBUTES); i++) { const n = gl.getActiveAttrib(id, i)!.name; a[n] = gl.getAttribLocation(id, n); }
-  return { id, u, a, use: () => gl.useProgram(id) };
+  gl.linkProgram(id); const beside = gl.getExtension('KHR_parallel_shader_compile'); let made: Program | null = null;
+  return {
+    ready: () => !!made || !beside || !!gl.getProgramParameter(id, beside.COMPLETION_STATUS_KHR),
+    get() {
+      if (made) return made;
+      if (!gl.getProgramParameter(id, gl.LINK_STATUS) && !gl.isContextLost()) {
+        const why = parts.map((s) => gl.getShaderInfoLog(s)).filter(Boolean).join('\n') || gl.getProgramInfoLog(id);
+        throw new Error(`Shader: ${why}`);
+      }
+      parts.forEach((s) => gl.deleteShader(s));
+      const u: Program['u'] = {}, a: Program['a'] = {};
+      for (let i = 0; i < gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(id, i)!.name.replace(/\[0\]$/, ''); u[n] = gl.getUniformLocation(id, n); }
+      for (let i = 0; i < gl.getProgramParameter(id, gl.ACTIVE_ATTRIBUTES); i++) { const n = gl.getActiveAttrib(id, i)!.name; a[n] = gl.getAttribLocation(id, n); }
+      return (made = { id, u, a, use: () => gl.useProgram(id) });
+    },
+  };
 }
 
 export function buffer(gl: GL, data: AllowSharedBufferSource | number, target: number = gl.ARRAY_BUFFER, usage: number = gl.STATIC_DRAW): WebGLBuffer {
