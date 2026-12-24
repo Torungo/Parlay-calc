@@ -1,4 +1,5 @@
 /** Draws the crate: sleeves in one call, then the discs, then the glass over them. Knows nothing about records. */
+import type { Track } from '@shared/types';
 import { buffer, program, type GL, type Program } from '../core/gl';
 import type { Stage } from '../core/stage';
 import { type Bin, MOST, OUT, type Sleeve, STRIDE } from './bin';
@@ -8,7 +9,9 @@ import { BOX_F, BOX_V, DISC_F, DISC_V, SHADOW_F, SHADOW_V, SLEEVE_V, sleeveF } f
 import { boxMesh, discMesh, sleeveMesh } from './shapes';
 
 /** What the disc of a sleeve looks like and how it is turned. */
-export type Disc = { angle: number; gaps: readonly number[]; label: number; hole: number; tone: readonly [number, number, number] };
+export type Disc = { angle: number; gaps: readonly number[]; /** the songs the gaps were worked out from */ from: readonly Track[] | null | undefined; single: boolean; label: number; hole: number; tone: readonly [number, number, number] };
+/** The lamp over my shoulder, nearly white. */
+const WARM = [1, 0.965, 0.905] as const;
 const NAMES = ['iX', 'iY', 'iZ', 'iPic', 'iShade', 'iTone', 'iMore', 'iTab'] as const;
 
 export class Paint {
@@ -42,7 +45,7 @@ export class Paint {
   /** Once per frame, before anything is drawn: the lamp's color and the sleeves' places. */
   ready(bin: Bin): void {
     const { gl, stage: { mood } } = this, top = Math.max(mood.key[0], mood.key[1], mood.key[2], 1e-3);
-    for (let i = 0; i < 3; i++) this.lamp[i] = [1, 0.955, 0.885][i] * 0.84 + (mood.key[i] / top) * 0.16; // nearly white, or no cover would keep its colors
+    for (let i = 0; i < 3; i++) this.lamp[i] = WARM[i] * 0.86 + (mood.key[i] / top) * 0.14; // nearly white, or no cover would keep its colors
     if (bin.count) { gl.bindBuffer(gl.ARRAY_BUFFER, this.rows); gl.bufferSubData(gl.ARRAY_BUFFER, 0, bin.data, 0, bin.count * STRIDE); gl.bindBuffer(gl.ARRAY_BUFFER, null); }
   }
   /** Upside down, for the polished ground. */

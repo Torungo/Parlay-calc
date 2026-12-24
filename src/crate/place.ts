@@ -3,6 +3,7 @@
  * Only numbers in, numbers out: nothing here moves by itself.
  */
 import { phone } from '../core/director';
+import type { Track } from '@shared/types';
 import { clamp, lerp, RAD } from '../core/math';
 
 /** A sleeve's board. */
@@ -70,8 +71,8 @@ export function pulledSpot(o: Spot, w: number, h: number, wide: boolean, open: n
 /** The wall: how many sleeves stand above each other (or beside each other on a phone), and the size of one and of the step to the next, in CSS pixels. */
 export type Grid = { across: boolean; lanes: number; size: number; step: number; mid: number };
 export function wallGrid(o: Grid, w: number, h: number, wide: boolean): void {
-  o.across = wide; o.lanes = wide ? 3 : 2;
-  if (wide) { const room = h - 96 - 34; o.step = room / 3; o.size = o.step * 0.9; o.mid = 96 + room / 2; } else { o.step = (w - 24) / 2; o.size = o.step * 0.93; o.mid = w / 2; }
+  o.across = wide; o.lanes = wide || w > 560 ? 3 : 2;
+  if (wide) { const room = h - 96 - 34; o.step = room / 3; o.size = o.step * 0.9; o.mid = 96 + room / 2; } else { o.step = (w - 24) / o.lanes; o.size = o.step * 0.93; o.mid = w / 2; }
 }
 /** The furthest the wall can be moved, both ways, counted in steps. All of a small deck stays in the middle. */
 export function wallEnds(n: number, g: Grid, w: number, h: number): [number, number] {
@@ -85,4 +86,12 @@ export function matrix(m: Float32Array, o: Pose): void {
   // Rolled, then turned over, then tipped, then turned to the side.
   const col = (i: number, x: number, y: number, z: number): void => { const u = x * cr + z * sr, w = z * cr - x * sr, v = y * ca - w * sa, q = y * sa + w * ca; m[i] = (u * cb + q * sb) * k; m[4 + i] = v * k; m[8 + i] = (q * cb - u * sb) * k; };
   col(0, cc, sc, 0); col(1, -sc, cc, 0); col(2, 0, 0, 1); m[3] = o.x; m[7] = o.y; m[11] = o.z;
+}
+
+/** Where the bands between the songs are on a side, from the rim (1) to the middle: each song takes as much of it as it is long. `inner`: where the music ends. */
+export function gapsOf(tracks: readonly Track[] | null | undefined, inner: number, single: boolean): number[] {
+  const side = (t: Track) => /^[A-Z]+/i.exec(t.position)?.[0].toUpperCase() ?? '', first = tracks?.length ? tracks.filter((t) => side(t) === side(tracks[0])) : null;
+  const long = (first ?? Array.from({ length: single ? 1 : 5 }, () => null)).map((t) => { const m = /^(\d+):(\d\d)$/.exec(t?.duration ?? ''); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; }), known = long.filter(Boolean), usual = known.length ? known.reduce((n, x) => n + x, 0) / known.length : 1;
+  const parts = long.slice(0, 15).map((x) => x || usual), all = parts.reduce((n, x) => n + x, 0); let at = 0;
+  return parts.slice(0, -1).map((x) => { at += x; return 0.972 - (0.972 - inner) * (at / all); });
 }

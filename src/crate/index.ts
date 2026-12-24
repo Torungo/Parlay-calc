@@ -10,10 +10,11 @@ import * as records from '../records';
 import { Bin, OUT, type Scene, type Sleeve, type Tab } from './bin';
 import { type Disc, Paint } from './paint';
 import { Pictures } from './pictures';
+import { gapsOf } from './place';
 import { Wheel } from './riffle';
 
-/** Radians per second: 33 and a third, and the slow turn of a disc that nobody plays. */
-const SPEED = (33.333 / 60) * TAU, IDLE = 0.5;
+/** Turns per minute as radians per second, and the slow turn of a disc that nobody plays. */
+const rpm = (n: number): number => (n / 60) * TAU, IDLE = 0.5;
 const AT = vec3();
 
 export const createCrate = (stage: Stage): Layer => new Crate(stage);
@@ -31,19 +32,20 @@ class Crate implements Layer {
   constructor(private stage: Stage) {
     this.pictures = new Pictures(stage.gl, () => stage.wake()); this.bin = new Bin(this.pictures, stage.rig, stage.calm, (r) => this.tabs.get(r.id) ?? null); this.paint = new Paint(stage, this.pictures);
     // When the graphics card forgets everything, all of this is built again. The old one must not go on listening.
-    const off = [useStore.subscribe(() => stage.wake()), events.on('keep', ({ index }) => { if (this.gone(off)) return; this.fly(index); }), events.on('bump', ({ dir }) => { if (this.gone(off)) return; this.bin.knock.v += dir > 0 ? 5.5 : -5; stage.wake(); })];
+    const off = [useStore.subscribe(() => stage.wake()), events.on('keep', ({ index }) => { if (this.gone(off)) return; this.fly(index); }), events.on('bump', ({ dir }) => { if (this.gone(off) || stage.calm) return; this.bin.knock.v += dir > 0 ? 5.5 : -5; stage.wake(); })];
   }
-  private gone(off: (() => void)[]): boolean { const lost = this.stage.gl.isContextLost(); if (lost) off.forEach((f) => f()); return lost; }
+  private gone(off: (() => void)[]): boolean { const lost = this.stage.gl.isContextLost(); if (lost) { off.forEach((f) => f()); this.pictures.close(); } return lost; }
 
   // ---------- What the store says ----------
   private see(s: State): void {
     const was = this.seen, { bin } = this, place = s.view === 'planet' ? '' : s.mine ?? s.country ?? ''; this.seen = s;
     if (!was || s.kept !== was.kept || s.crates !== was.crates || s.mine !== was.mine) this.sort(s);
-    if (place !== this.place) { this.place = place; this.there = false; this.dist = Infinity; bin.drop(); if (this.stage.rig.flying || !place) bin.box.to = 0; }
+    if (place !== this.place) { this.place = place; this.there = false; this.dist = Infinity; bin.drop(); bin.raised = false; }
     // A new crate, or the next records from the same search: old ones out, new ones in. My own crate, or records tucked in behind the front one: only what is different moves.
     if (this.there && s.dealt && s.deck !== bin.deck) { const same = this.dealt.place === place && (this.dealt.id === s.deckId || s.mine !== null); this.dealt = { place, id: s.deckId }; if (same) bin.change(s.deck, s.front); else bin.deal(s.deck, s.front); }
     else if (this.there && s.front !== bin.riffle.front && !(bin.riffle.leads && was?.front !== s.front && this.mine === s.front)) bin.riffle.to(s.front);
     const v = this.scene; v.pulled = s.view === 'record'; v.turned = s.turned; if (v.walled !== s.wall) { v.walled = s.wall; bin.hang(s.wall, v); }
+    else if (s.wall && was && s.front !== was.front) bin.show(s.front, v);
   }
   private mine = -1; // the front I set myself
   private dealt = { place: '', id: -1 }; // the deck that stands in the crate
@@ -61,13 +63,13 @@ class Crate implements Layer {
   resize(): void { this.size(); }
   update(dt: number): boolean {
     const { bin, stage, pictures, scene } = this, s = useStore.getState(); scene.px = stage.pointer.x; scene.py = stage.pointer.y;
-    if (this.place && !this.there && this.landing() && s.dealt) { this.there = true; bin.box.to = 1; this.dealt.place = ''; if (!s.deck.length) bin.change(s.deck, 0); }
+    if (this.place && !this.there && this.landing() && s.dealt) { this.there = true; bin.raised = true; this.dealt.place = ''; if (!s.deck.length) bin.change(s.deck, 0); }
     if (s !== this.seen || (this.there && s.dealt && s.deck !== bin.deck)) this.see(s);
     if (!this.place && !bin.count && bin.box.still && !bin.flights.length) return pictures.step();
     this.wheel.step(dt); let moving = bin.update(dt, this.scene); this.lead();
     moving = this.turnDiscs(dt) || moving; moving = this.light(dt) || moving;
-    this.rest = bin.riffle.front === this.last ? this.rest + dt : 0; this.last = bin.riffle.front; this.wishes(); if (this.rest < 0.3 && bin.deck.length) moving = true;
-    this.paint.ready(bin); return pictures.step() || moving || stage.pointer.over && this.scene.pulled && false;
+    this.rest = bin.riffle.front === this.last ? this.rest + dt : 0; this.last = bin.riffle.front; this.wishes();
+    this.paint.ready(bin); return pictures.step() || moving || (this.rest < 0.2 && bin.deck.length > 0); // a little longer, to ask for the large picture once I have stopped
   }
   private last = -1;
   /** The light of the room follows the cover in front. Not at every single one while I riffle. */
@@ -95,20 +97,20 @@ class Crate implements Layer {
   // ---------- The disc ----------
   private turnDiscs(dt: number): boolean {
     const { bin, discs, seen, stage } = this; let moving = false; const front = this.scene.pulled ? bin.front : null;
-    if (front && !discs.has(front)) discs.set(front, this.disc(front));
+    if (front && !discs.has(front)) { discs.set(front, this.disc(front)); this.spin = 0; }
     for (const [s, d] of discs) {
       if (s !== front && s.disc.still && s.disc.x < 0.004) { discs.delete(s); continue; }
       if (s !== front) continue;
-      const plays = seen?.playing?.id === s.rec.id, want = -(plays ? SPEED : stage.calm ? 0 : IDLE);
+      if (d.from !== s.look.tracks) { d.from = s.look.tracks; d.gaps = gapsOf(d.from, d.label + 0.09, d.single); }
+      const plays = seen?.playing?.id === s.rec.id, want = -(plays ? rpm(d.single ? 45 : 33.333) : stage.calm ? 0 : IDLE);
       if (this.grab.what === 'disc') { d.angle += this.grab.turned; const v = this.grab.turned / Math.max(dt, 1e-3); this.spin += (v - this.spin) * Math.min(1, dt * 22); this.grab.turned = 0; moving = true; }
       else { this.spin += (want - this.spin) * (1 - Math.exp(-dt / 0.42)); d.angle += this.spin * dt; if (Math.abs(this.spin) > 1e-3 && s.disc.x > 0.01) moving = true; }
     }
     return moving;
   }
-  /** Bands without music between the songs, as long as the songs are, if we know them. */
   private disc(s: Sleeve): Disc {
-    const single = s.rec.kind === '7"', label = single ? 0.5 : 0.333, first = label + 0.09, last = 0.972, t = s.look.tones?.[0] ?? 0xb8a888, n = single ? 1 : 5; this.spin = 0;
-    return { angle: 0, label, hole: single ? 0.055 : 0.024, gaps: Array.from({ length: n - 1 }, (_, i) => first + ((last - first) * (i + 1 + (((s.seed * (13 + i * 7)) % 1) - 0.5) * 0.5)) / n), tone: rgbOf(t).map((v) => (v / 255) ** 2.2) as unknown as Disc['tone'] };
+    const single = s.rec.kind === '7"', label = single ? 0.5 : 0.333, t = s.look.tones?.[0] ?? s.look.paper;
+    return { angle: 0, single, label, hole: single ? 0.055 : 0.024, gaps: gapsOf(null, label + 0.09, single), from: null, tone: rgbOf(t).map((v) => (v / 255) ** 2.2) as unknown as Disc['tone'] };
   }
   /** Where a point of the screen is on the disc: its distance from the middle, 1 at the rim, and the angle. */
   private onDisc(s: Sleeve, e: Touch): { r: number; a: number } | null { if (!this.bin.over(s, e.nx, e.ny, AT)) return null; const x = AT[0] - s.disc.x * OUT, y = AT[1]; return { r: Math.hypot(x, y) / 0.479, a: Math.atan2(y, x) }; }
@@ -117,7 +119,7 @@ class Crate implements Layer {
   private fly(index: number): void {
     const { bin, stage } = this, s = bin.by[index], rec = s?.rec, done = () => { if (rec) events.emit('docked', { rec }); }; stage.wake(); if (!s) return;
     const r = dock.el?.getBoundingClientRect(); if (!r || stage.calm) { done(); return; }
-    bin.launch(s, ((r.left + r.width / 2) / stage.width) * 2 - 1, 1 - ((r.top + r.height / 2) / stage.height) * 2, Math.min(r.height, 40) / stage.height, done);
+    bin.launch(s, { x: r.left + r.width / 2, y: r.top + r.height / 2, size: Math.min(r.height * 0.8, 30) }, this.scene, done);
   }
 
   // ---------- The hand ----------
