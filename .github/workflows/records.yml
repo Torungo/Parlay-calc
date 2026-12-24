@@ -1,0 +1,52 @@
+# Fetches the records. Discogs gives away its whole catalog once a month as a file anyone may use (CC0). This job reads it, picks the records
+# for the site and puts them on the branch "records". It needs no key. To refresh: Actions > Records > Run workflow.
+name: Records
+on:
+  workflow_dispatch:
+  push:
+    branches: [collection]
+permissions:
+  contents: write # for the branch "records", nothing else
+concurrency: { group: records, cancel-in-progress: true }
+jobs:
+  records:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Make room
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get install -y -q isal pigz >/dev/null || true
+          df -h / | tail -1
+      - name: Get the newest file
+        run: |
+          mkdir -p "$RUNNER_TEMP/in"; cd "$RUNNER_TEMP/in"
+          # https://data.discogs.com lists the files and says: "made available under the CC0 No Rights Reserved license".
+          for back in 0 1 2 3; do
+            day=$(date -u -d "$(date -u +%Y-%m-01) -$back month" +%Y%m01); at="https://data.discogs.com/?download=data%2F${day:0:4}%2Fdiscogs_${day}"
+            if curl -sfL "${at}_CHECKSUM.txt" -o sums.txt && grep -q "_${day}_releases" sums.txt; then break; fi
+          done
+          echo "file of $day"; echo "DAY=$day" >> "$GITHUB_ENV"; cat sums.txt
+          curl -fL --retry 20 --retry-all-errors --retry-delay 5 -C - -sS -o releases.xml.gz "${at}_releases.xml.gz"
+          ls -l releases.xml.gz
+          want=$(grep releases sums.txt | cut -c1-64); [ "$(sha256sum releases.xml.gz | cut -c1-64)" = "$want" ] && echo "complete"
+      - name: Look at the beginning
+        run: (igzip -dc "$RUNNER_TEMP/in/releases.xml.gz" 2>/dev/null || true) | head -c 6000 || true
+      - name: Read all of it, twice
+        run: cd tools/collection && go test ./... && go run . "$RUNNER_TEMP/in/releases.xml.gz" "$RUNNER_TEMP/candidates"
+      - name: Choose
+        env: { NODE_OPTIONS: --max-old-space-size=13000 }
+        run: |
+          npx tsx tools/collection/select.ts "$RUNNER_TEMP/candidates" "$RUNNER_TEMP/records" "Discogs data, $(LC_ALL=C date -u -d "$DAY" '+%-d %B %Y')"
+          cp "$RUNNER_TEMP/candidates/report.json" "$RUNNER_TEMP/candidates/candidates.json" "$RUNNER_TEMP/records/" && mkdir "$RUNNER_TEMP/records/about" && mv "$RUNNER_TEMP"/records/{report,candidates}.json "$RUNNER_TEMP/records/about/"
+          du -sh "$RUNNER_TEMP/records"
+      - name: Put them on the branch "records"
+        run: |
+          cd "$RUNNER_TEMP/records" && git init -q -b records && git add -A
+          git -c user.name=records -c user.email=records@users.noreply.github.com commit -qm "Records from Discogs' file of $DAY"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" records

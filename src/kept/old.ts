@@ -23,7 +23,7 @@ export function fromOldRows(playlists: unknown, entries: unknown): { crates: MyC
     try {
       kept.push(keptRow({
         id: e.id, crateId: e.playlistId, at: e.addedAt, note, bpm: e.bpm, key: e.musicalKey, oldCover: r.cover ?? r.thumb,
-        rec: { id: r.id, artist: r.artist, title: r.title, year: r.year, country: r.countryId ?? '', place: null, genres: GENRES.reduce((n, g, i) => (r.genres?.includes(g.name) ? n | 1 << i : n), 0), label: r.label, catno: r.catno, kind: r.formats?.find((f: string) => /^(LP|EP|7"|10"|12"|Single)$/.test(f)) ?? null, video: e.video?.youtubeId ?? null, crop: null, tones: null },
+        rec: { id: r.id, artist: r.artist, title: r.title, year: r.year, country: r.countryId ?? '', place: null, genres: GENRES.reduce((n, g, i) => (r.genres?.includes(g.name) ? n | 1 << i : n), 0), label: r.label, catno: r.catno, kind: r.formats?.find((f: string) => /^(LP|EP|7"|10"|12"|Single)$/.test(f)) ?? null, video: e.video?.youtubeId ?? null, spare: null, crop: null, tones: null },
       }));
     } catch { /* a damaged row must not cost me the others */ }
   }
