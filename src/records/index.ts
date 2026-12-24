@@ -29,8 +29,8 @@ export function levels(f: Filters): Float32Array {
   const n = COUNTRIES.map((c) => count(c.id, f)), top = Math.log1p(Math.max(1, ...n));
   return Float32Array.from(n, (x) => (x ? 0.16 + 0.84 * (Math.log1p(x) / top) ** 1.25 : 0));
 }
-/** The color most covers of a country share, 0xRRGGBB. */
-export const hue = (id: CountryId): number | null => index?.countries[id]?.hue ?? null;
+/** The color a country glows in: that of the music it is known for more than others, or of the genre I asked for. 0xRRGGBB. */
+export const hue = (id: CountryId, f?: Filters): number | null => (f && f.genre !== null ? GENRES[f.genre].hue : index?.countries[id]?.hue ?? null);
 
 const all = (id: CountryId): Promise<Rec[]> => {
   let p = files.get(id);
@@ -54,6 +54,8 @@ export async function deal(id: CountryId, f: Filters, size = DECK, random: () =>
   for (const r of deck) dealt.add(r.id);
   return { deck, left: fresh.length - deck.length };
 }
+/** One record by its number, for a link to it. */
+export const find = async (id: CountryId, record: number): Promise<Rec | null> => (await all(id)).find((r) => r.id === record) ?? null;
 /** A country to be surprised by. Size counts, but only a little, so small places get their turn. */
 export function anywhere(f: Filters, not: CountryId | null = null, random: () => number = Math.random): CountryId | null {
   const odds = COUNTRIES.map((c) => [c.id, c.id === not ? 0 : Math.min(count(c.id, f), 300) ** 0.4] as const), sum = odds.reduce((n, [, w]) => n + w, 0);
@@ -93,6 +95,8 @@ export async function related(r: Rec): Promise<{ artist: Rec[]; label: Rec[] }> 
 const COVERS = import.meta.env.VITE_COVERS ?? 'https://i.ytimg.com/vi/';
 /** The cover's picture: 480 x 360, the sleeve is a square in it (see shared/cover.ts). Readable from here, so it can be a texture. */
 export const pictureUrl = (r: Rec): string | null => (r.video ? `${COVERS}${r.video}/hqdefault.jpg` : null);
+/** The one to try when the first is gone: videos get taken down, and then their picture answers 404. */
+export const spareUrl = (r: Rec): string | null => (r.spare ? `${COVERS}${r.spare}/hqdefault.jpg` : null);
 /** Larger pictures of the same video, the best first. Not every video has them: a missing one answers 404. See cropIn in shared/cover.ts. */
 export const largePictures = (r: Rec): string[] => (r.video ? ['maxresdefault', 'sddefault'].map((n) => `${COVERS}${r.video}/${n}.jpg`) : []);
 const q = (r: Rec, song?: string): string => encodeURIComponent(`${r.artist} ${song ?? r.title.split(' / ')[0]}`);

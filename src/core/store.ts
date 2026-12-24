@@ -73,12 +73,12 @@ export const events = {
 export const dock: { el: Element | null } = { el: null };
 
 let ask = 0; // the newest request wins
-async function fill(country: CountryId, filters: Filters): Promise<void> {
+async function fill(country: CountryId, filters: Filters, first: number | null = null): Promise<void> {
   const mine = ++ask; set({ dealt: false });
   try {
-    const { deck, left } = await records.deal(country, filters);
+    const { deck, left } = await records.deal(country, filters), one = first === null ? null : await records.find(country, first);
     if (mine !== ask) return;
-    set((s) => ({ deck, left, front: 0, deckId: s.deckId + 1, dealt: true, problem: null }));
+    set((s) => ({ deck: one ? [one, ...deck.filter((r) => r.id !== one.id)] : deck, left, front: 0, deckId: s.deckId + 1, dealt: true, problem: null, view: one && s.view === 'crate' ? 'record' : s.view }));
   } catch {
     if (mine === ask) set((s) => ({ deck: [], left: 0, front: 0, deckId: s.deckId + 1, dealt: true, problem: 'The records did not load. Check your connection and try again.' }));
   }
@@ -95,11 +95,11 @@ export const go = {
     ]);
   },
   hover(id: CountryId | null): void { if (get().hover !== id) { set({ hover: id }); if (id) records.prefetch(id); } },
-  /** Dive to a country and deal its records. */
-  visit(id: CountryId): void {
+  /** Dive to a country and deal its records. With `record`, that one stands at the front and comes out. */
+  visit(id: CountryId, record: number | null = null): void {
     if (!byId[id]) return;
     set({ view: 'crate', country: id, hover: null, roulette: null, panel: null, wall: false, turned: false, mine: null, deck: [], front: 0, left: 0 });
-    void fill(id, get().filters);
+    void fill(id, get().filters, record);
   },
   /** Spin the planet and see where it stops. From a crate: straight over to another country. */
   anywhere(): void {

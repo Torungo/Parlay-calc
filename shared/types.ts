@@ -18,6 +18,8 @@ export type Rec = {
   kind: string | null; // 'LP', '7"', '12"', '10"', 'EP' ...
   /** YouTube id of a video of this record. Its picture is the cover. */
   video: string | null;
+  /** Another one, for when the first has been taken down. */
+  spare: string | null;
   /** Where the cover sits in that picture. null = look at the picture and find out. See shared/cover.ts. */
   crop: number | null;
   /** Three colors of the cover, 0xRRGGBB: main, second, accent. null = not known until the picture is there. */
@@ -41,11 +43,11 @@ export type Kept = {
 };
 export type Backup = { app: 'world-crate'; version: 2; exportedAt: string; crates: MyCrate[]; kept: Kept[] };
 
-/** Discogs' fifteen genres, by index. `word` starts the sentence: "Funk & soul from the 1970s in Ghana". */
-export const GENRES: readonly { name: string; word: string }[] = [
-  { name: 'Funk / Soul', word: 'Funk & soul' }, { name: 'Jazz', word: 'Jazz' }, { name: 'Latin', word: 'Latin music' }, { name: 'Rock', word: 'Rock' }, { name: 'Reggae', word: 'Reggae' },
-  { name: 'Folk, World, & Country', word: 'Folk & world' }, { name: 'Stage & Screen', word: 'Soundtracks' }, { name: 'Hip Hop', word: 'Hip hop' }, { name: 'Electronic', word: 'Electronic' }, { name: 'Pop', word: 'Pop' },
-  { name: 'Blues', word: 'Blues' }, { name: 'Classical', word: 'Classical' }, { name: 'Brass & Military', word: 'Brass bands' }, { name: "Children's", word: "Kids' records" }, { name: 'Non-Music', word: 'Spoken word' },
+/** Discogs' fifteen genres, by index. `word` starts the sentence: "Funk & soul from the 1970s in Ghana". `hue` is the color it glows in on the planet. */
+export const GENRES: readonly { name: string; word: string; hue: number }[] = [
+  { name: 'Funk / Soul', word: 'Funk & soul', hue: 0xf0602c }, { name: 'Jazz', word: 'Jazz', hue: 0x3f86e0 }, { name: 'Latin', word: 'Latin music', hue: 0xe83a5f }, { name: 'Rock', word: 'Rock', hue: 0xc9402c }, { name: 'Reggae', word: 'Reggae', hue: 0x46a84a },
+  { name: 'Folk, World, & Country', word: 'Folk & world', hue: 0xdb9a36 }, { name: 'Stage & Screen', word: 'Soundtracks', hue: 0x1fa79c }, { name: 'Hip Hop', word: 'Hip hop', hue: 0xf0c72e }, { name: 'Electronic', word: 'Electronic', hue: 0x46c5e2 }, { name: 'Pop', word: 'Pop', hue: 0xf28a86 },
+  { name: 'Blues', word: 'Blues', hue: 0x5a6bd0 }, { name: 'Classical', word: 'Classical', hue: 0xcdbb94 }, { name: 'Brass & Military', word: 'Brass bands', hue: 0xb8863b }, { name: "Children's", word: "Kids' records", hue: 0xa6c63f }, { name: 'Non-Music', word: 'Spoken word', hue: 0x9d958a },
 ];
 /** 0 is everything before 1950, 2000 everything since. */
 export const DECADES = [0, 1950, 1960, 1970, 1980, 1990, 2000] as const;
