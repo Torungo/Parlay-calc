@@ -24,6 +24,8 @@ export const ease = {
   out: (t: number): number => 1 - (1 - t) ** 3,
   outQuint: (t: number): number => 1 - (1 - t) ** 5,
   inOut: (t: number): number => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2),
+  /** Off at once, and a long soft arrival. For the camera. */
+  sail: (t: number): number => (t < 0.4 ? 3.125 * t * t : 1 - 2.3148148 * (1 - t) ** 3),
   outBack: (t: number, k = 1.4): number => 1 + (k + 1) * (t - 1) ** 3 + k * (t - 1) ** 2,
 };
 

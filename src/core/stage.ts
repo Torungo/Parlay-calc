@@ -50,7 +50,7 @@ export class Stage {
   lead: Layer | null = null;
   private layers: Layer[] = [];
   private frame = 0; private last = 0; private awake = 0;
-  private slow: number[] = []; private beat = 1000 / 60;
+  private slow = new Float64Array(50); private beat = 1000 / 60;
   private aim = { x: 0, y: 0 };
   private presses = new Map<number, { x: number; y: number; x0: number; y0: number; t: number; vx: number; vy: number; drag: boolean }>();
   private gone = new AbortController();
@@ -100,12 +100,14 @@ export class Stage {
   /** Lowers the resolution when frames keep coming late, and drops the expensive extras if that is not enough. Never goes back up, so it cannot flicker. */
   private watch(gap: number): void {
     if (gap > 200) return; // a pause, not a slow frame
-    this.slow.push(gap); if (this.slow.length < 50) return;
-    const s = this.slow.sort((a, b) => a - b), usual = s[25]; this.slow = [];
+    this.slow[this.seen++ % 50] = gap; if (this.seen % 50) return;
+    const s = this.slow.sort((a, b) => a - b), usual = s[25];
     this.beat = Math.min(this.beat, Math.max(1000 / 165, s[5]));
-    if (usual > Math.max(this.beat * 1.45, 11)) { if (this.scale > 0.8) { this.cap *= 0.82; this.resize(); } else this.quality = 0; }
+    // Twice in a row, so that one busy moment (loading, another program) does not cost sharpness for good.
+    this.late = usual > Math.max(this.beat * 1.45, 11) ? this.late + 1 : 0; if (this.late < 2) return;
+    this.late = 0; if (this.scale > 0.8) { this.cap = this.scale * 0.82; this.resize(); } else this.quality = 0;
   }
-  private cap = 1.5;
+  private cap = 1.5; private seen = 0; private late = 0;
 
   private resize(): void {
     const w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1;

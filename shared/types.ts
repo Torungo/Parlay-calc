@@ -18,6 +18,8 @@ export type Rec = {
   kind: string | null; // 'LP', '7"', '12"', '10"', 'EP' ...
   /** YouTube id of a video of this record. Its picture is the cover. */
   video: string | null;
+  /** Another one, for when the first has been taken down. */
+  spare: string | null;
   /** Where the cover sits in that picture. null = look at the picture and find out. See shared/cover.ts. */
   crop: number | null;
   /** Three colors of the cover, 0xRRGGBB: main, second, accent. null = not known until the picture is there. */

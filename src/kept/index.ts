@@ -10,6 +10,8 @@ let mine: Mine | null = null;
 
 const newId = (): string => crypto.randomUUID();
 const now = (): string => new Date().toISOString();
+/** Now, but always later than `last`: what I save and make stays in that order. */
+const after = (last: string | undefined): string => new Date(Math.max(Date.now(), last ? Date.parse(last) + 1 : 0)).toISOString();
 const wire = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('world-crate');
 /** Another tab changed something. */
 export const onOtherTab = (f: () => void): void => { wire?.addEventListener('message', () => { mine = null; f(); }); };
@@ -48,20 +50,20 @@ function change(next: (m: Mine) => Mine): Promise<Mine> {
   const p = line.then(run, run); line = p.catch(() => {}); return p;
 }
 
-export const add = (crateId: string, rec: Rec): Promise<Mine> => change((m) => ({ ...m, target: crateId, kept: [{ id: newId(), crateId, rec, at: now(), note: '', bpm: null, key: null, oldCover: null }, ...m.kept] }));
+export const add = (crateId: string, rec: Rec): Promise<Mine> => change((m) => ({ ...m, target: crateId, kept: [{ id: newId(), crateId, rec, at: after(m.kept[0]?.at), note: '', bpm: null, key: null, oldCover: null }, ...m.kept] }));
 export const remove = (id: string): Promise<Mine> => change((m) => ({ ...m, kept: m.kept.filter((k) => k.id !== id) }));
 /** Undo of remove: back where it was. */
 export const putBack = (k: Kept): Promise<Mine> => change((m) => (m.kept.some((x) => x.id === k.id) ? m : { ...m, kept: [...m.kept, k].sort((a, b) => b.at.localeCompare(a.at)) }));
 export const edit = (id: string, p: Partial<Pick<Kept, 'note' | 'bpm' | 'key' | 'crateId'>>): Promise<Mine> => change((m) => ({ ...m, kept: m.kept.map((k) => (k.id === id ? { ...k, ...p } : k)) }));
 export const aim = (crateId: string): Promise<Mine> => change((m) => ({ ...m, target: crateId }));
-export const newCrate = (name: string, color?: string): Promise<Mine> => change((m) => { const c: MyCrate = { id: newId(), name: name.trim().slice(0, 80) || 'New crate', color: color ?? COLORS[m.crates.length % COLORS.length], createdAt: now() }; return { ...m, crates: [...m.crates, c], target: c.id }; });
+export const newCrate = (name: string, color?: string): Promise<Mine> => change((m) => { const c: MyCrate = { id: newId(), name: name.trim().slice(0, 80) || 'New crate', color: color ?? COLORS[m.crates.length % COLORS.length], createdAt: after(m.crates.at(-1)?.createdAt) }; return { ...m, crates: [...m.crates, c], target: c.id }; });
 export const editCrate = (id: string, p: Partial<Pick<MyCrate, 'name' | 'color'>>): Promise<Mine> => change((m) => ({ ...m, crates: m.crates.map((c) => (c.id === id ? { ...c, ...p, name: (p.name ?? c.name).trim().slice(0, 80) || c.name } : c)) }));
 /** Takes a crate and its records away. `undo` brings all of it back. The last crate cannot go. */
 export async function dropCrate(id: string): Promise<{ mine: Mine; undo: () => Promise<Mine> }> {
   const was = await load(); if (was.crates.length < 2) throw new Error('This is your only crate.');
   const crate = was.crates.find((c) => c.id === id), records = was.kept.filter((k) => k.crateId === id);
-  const after = await change((m) => { const crates = m.crates.filter((c) => c.id !== id); return { crates, kept: m.kept.filter((k) => k.crateId !== id), target: m.target === id ? crates[0].id : m.target }; });
-  return { mine: after, undo: () => change((m) => (crate && !m.crates.some((c) => c.id === id) ? { ...m, crates: [...m.crates, crate].sort((a, b) => a.createdAt.localeCompare(b.createdAt)), kept: [...m.kept, ...records].sort((a, b) => b.at.localeCompare(a.at)) } : m)) };
+  const left = await change((m) => { const crates = m.crates.filter((c) => c.id !== id); return { crates, kept: m.kept.filter((k) => k.crateId !== id), target: m.target === id ? crates[0].id : m.target }; });
+  return { mine: left, undo: () => change((m) => (crate && !m.crates.some((c) => c.id === id) ? { ...m, crates: [...m.crates, crate].sort((a, b) => a.createdAt.localeCompare(b.createdAt)), kept: [...m.kept, ...records].sort((a, b) => b.at.localeCompare(a.at)) } : m)) };
 }
 
 // ---------- Backup ----------
@@ -72,8 +74,8 @@ export async function restore(file: unknown): Promise<{ mine: Mine; undo: () => 
   const b = read.backup(file), was = await load();
   if (!b.crates.length) throw new Error('There are no crates in this backup.');
   await keepCopy('before-restore');
-  const kept = [...b.kept].sort((x, y) => y.at.localeCompare(x.at)), after = await change(() => ({ crates: b.crates, kept, target: b.crates[0].id }));
-  return { mine: after, undo: () => change(() => was), crates: b.crates.length, records: kept.length };
+  const kept = [...b.kept].sort((x, y) => y.at.localeCompare(x.at)), mine = await change(() => ({ crates: b.crates, kept, target: b.crates[0].id }));
+  return { mine, undo: () => change(() => was), crates: b.crates.length, records: kept.length };
 }
 /** A copy per day I open the site, the newest 14, inside this browser. */
 export type Copy = { name: string; savedAt: string; crates: number; records: number };

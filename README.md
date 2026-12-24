@@ -2,70 +2,58 @@
 
 **[Open it: torungo.github.io/Parlay-calc](https://torungo.github.io/Parlay-calc/)**
 
-Dig through the world's records by country, genre and decade. Pick a country on the map, flip through a crate of real records from Discogs, play them, and keep songs and samples in crates of your own.
+The planet is a record. Pick a country, drop down to it, flip through a crate of real records from there, and save what you like with one press.
 
-It is a website. There is nothing to download, install or keep running.
+There is nothing to install, no account and no key. Open the page and dig.
 
-## The first time
+## How it works
 
-Discogs wants to know who is asking, so each browser needs a free token once:
-
-1. Sign in at [discogs.com/settings/developers](https://www.discogs.com/settings/developers) and press **Generate new token**.
-2. Open World Crate and paste it.
-
-The token stays in that browser and is sent to Discogs only. It is never in this repository, and other people who open the site cannot use it. Take it out again under **?**, **Change or remove the Discogs token**. To make it useless everywhere, generate a new one on the Discogs page.
-
-On an iPhone, first add the site to the Home Screen (Share, **Add to Home Screen**), then open it from there and paste the token. Safari clears what a website saved when you have not used that site for a week. Home Screen apps are spared that.
-
-## No song twice
-
-Discogs lists every pressing on its own: the first single, the reissue, the promo, the one from the country next door. World Crate shows each song once:
-
-- Versions of the same Discogs master count as one record.
-- So do two records by the same artist that share a song name. "Carmen / Old Buzzard" and "Carmen / Nueva York" share Carmen, so only one of them is in the crate. Remasters, reissues, live and instrumental versions in the title do not make it another song.
-- Of several copies, the one with a cover is shown, then the oldest.
-- **Dig again** brings songs you have not seen since you opened the page, until there are none left.
-- The same song by another artist stays. That is another recording.
-
-A search result only has the title of a record. When a song hides inside an album with another name, there is no way to know without opening that album.
-
-## Shortcuts
+- **The sentence is the search.** "Any music from any year anywhere": click a line to change it. Or click a country, or press **Take me anywhere**.
+- **Flip** with the wheel, by dragging, or with the arrow keys. Click the front record to pull it out. Click the sleeve to turn it over for the songs.
+- **Save** puts the record into the crate you used last. Press it again to take it out. Two crates are there from the start, Songs and Samples, and you can make more.
+- **YouTube, Spotify and Discogs** open a search for the record, or for one song on it.
+- In **Your crates** you can write a note for each record. A time in a note, like "1:42 drum break", becomes a link to that moment. There is room for the tempo (tap it) and the key.
 
 | Key | Does |
 | --- | --- |
-| Space | Play or pause |
 | Left, Right | Flip through the crate |
 | Enter or Up | Pull the record out |
-| Esc or Down | Put it back |
-| S | Save |
-| D | Dig one random record |
-| Ctrl+K | Find a country |
-| ? | Show shortcuts |
+| Esc or Down | One step back |
+| S | Save, or take out again |
+| T | Turn the record over |
+| W | Lay them all out |
+| D | The next records |
+| A | Take me anywhere |
+| / or Ctrl+K | Find a country |
+| C | Your crates |
+| Space | Play or stop |
+| ? | Show the keys |
 
-## Where your things are
+## The records
 
-Your crates, markers and pasted links are kept in the browser you use, not in this repository and not on a server. The browser also keeps a copy for each day you open the site, 14 at most. You find them under **Restore from a backup**.
+They come from the file with its whole catalog that [Discogs](https://www.discogs.com) gives away every month (public domain, CC0). A program goes through all of it and picks the records for this site:
 
-To move to another device, or to be safe: **Your crates**, the **...** menu, **Save a backup**. Then **Restore from a backup** on the other one. Backups from the first version, the one that ran on your computer, work too.
+- Only vinyl and shellac, and only the first version of each, so a record stands in the country where it first came out.
+- **No song twice, anywhere on the site.** A record that shares a song with one that is already there, by the same artist, stays out: reissues, best-ofs, the single when the album is there. Spelling does not matter. The same song by somebody else is another recording, and stays.
+- Small countries choose first. Big countries get more records, but not a hundred times more.
+- Every genre and every decade gets its share. No artist fills a crate. Records that were dug up again years later, and styles people sample, stand further in front.
 
-## Good to know
+The covers are the pictures of YouTube videos that Discogs links to. Videos disappear, so some records have a printed sleeve with their name instead.
 
-- **Country means where a record was released**, not where the artist is from. Switch to "Artists from here" for that. It uses MusicBrainz, which allows one question a second, so that crate fills up gradually.
-- Discogs allows 60 requests a minute. When that is used up, the crate says how long it waits.
-- The number on the sticker is how many people on Discogs say they own that record. It is orange when almost nobody does.
-- Playback is YouTube's own player, so it plays whatever YouTube has.
+To get newer records: **Actions**, **Records**, **Run workflow**. It takes about half an hour, and the site updates itself.
 
-## Data
+## Your crates
 
-Records and images from [Discogs](https://www.discogs.com), artists from [MusicBrainz](https://musicbrainz.org), country shapes from [Natural Earth](https://www.naturalearthdata.com). This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. "Discogs" is a trademark of Zink Media, LLC.
+They are kept in the browser you use, not in this repository and not on a server. The browser also keeps a copy for each day you open the site, the newest 14. To move to another device, or to be safe, save a backup in **Your crates** and restore it on the other one. Crates and backups from the first version of the site come along, with their markers and tags in the note.
+
+On an iPhone, add the site to the Home Screen and use it from there. Safari clears what a website saved when you have not opened it for a week. Home Screen apps are spared that.
 
 ## Changing the site
 
-Every push to `main` is tested, built and put online by `.github/workflows/pages.yml`. That takes about two minutes.
+Every push to `main` is tested, built and put online by `.github/workflows/pages.yml`.
 
-- `src/engine` does what a server would: it asks Discogs and MusicBrainz, keeps the answers and your crates in the browser (IndexedDB), and picks what goes into a crate. `songs.ts` has the rules for repeated songs.
-- `src/map`, `src/crate`, `src/player`, `src/playlists`, `src/filters` and `src/app` are the screens.
-- `npm install`, then `npm run dev`, `npm test`, `npm run typecheck`, `npm run build`.
-- `npm run standin` starts a stand-in for Discogs, MusicBrainz and YouTube with made-up records. The tests use the same one.
+- `src/core` has the camera, the light, the state and the address; `src/planet` and `src/crate` draw (WebGL2, no library); `src/ui` is every word and button; `src/records` reads the collection; `src/kept` stores your crates.
+- `tools/collection` turns Discogs' file into the collection: `main.go` reads it, `select.ts` chooses, `songs.ts` has the rules for repeated songs. `.github/workflows/records.yml` runs them and puts the result on the branch `records`.
+- To work on it: `npm install`, then `git fetch origin records && mkdir -p public/records && git archive FETCH_HEAD | tar -x -C public/records`, then `npm run dev`. Also `npm test`, `npm run typecheck`, `npm run build`.
 
-The site that used to live here, 100K Sims, is on the branch `archive/100k-sims`.
+This site is not part of Discogs. Country shapes: [Natural Earth](https://www.naturalearthdata.com). The site that used to live here, 100K Sims, is on the branch `archive/100k-sims`.
