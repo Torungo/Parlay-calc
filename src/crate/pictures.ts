@@ -30,10 +30,14 @@ export class Look {
   plain: boolean;
   /** Only because there was no connection. */
   later = false;
+  /** Which of its two videos has a picture: videos get taken down. -1 = not known yet. */
+  which = -1;
   /** For the back. undefined = not here yet. */
   tracks: readonly Track[] | null | undefined = undefined; asking = false;
   readonly cover = new Picture(this, 'cover'); readonly large = new Picture(this, 'large'); readonly back = new Picture(this, 'back'); readonly label = new Picture(this, 'label');
   constructor(readonly rec: Rec) { this.plain = !rec.video; this.tones = this.plain ? print.tonesFor(rec) : rec.tones; }
+  /** The record as its working video shows it. */
+  get source(): Rec { return this.which === 1 ? { ...this.rec, video: this.rec.spare, spare: null, crop: null } : this.rec; }
 }
 
 class Shelf {
@@ -76,7 +80,7 @@ export class Pictures {
     this.worker = new PictureWorker(); this.worker.onmessage = (e: MessageEvent<Answer>) => this.heard(e.data);
     this.order({ do: 'wear', size: 512 });
     if (!this.fonts) void Promise.all([loadDisplay(), document.fonts.load('600 20px "Instrument Sans Variable"')]).then(() => { this.fonts = true; news(); });
-    addEventListener('online', () => { for (const l of this.looks.values()) if (l.later) { l.later = false; l.plain = false; l.tones = l.rec.tones; l.cover.state = l.large.state = 'idle'; } this.ask(); news(); });
+    addEventListener('online', () => { for (const l of this.looks.values()) if (l.later) { l.later = l.plain = false; l.tones = l.rec.tones; l.cover.state = l.large.state = 'idle'; if (l.cover.used === this.tick) this.wish.push(l.cover); } this.ask(); news(); });
   }
   private order(o: Order, give: Transferable[] = []): void { this.worker.postMessage(o, give); }
   /** What is known about a record's looks. */
@@ -90,10 +94,10 @@ export class Pictures {
   private ask(): void {
     for (const p of this.wish) {
       if (this.asked.length >= AT_ONCE) return;
-      const { rec, plain, tones } = p.look; if (p.state !== 'idle' || plain || p.kind === 'back' || p.kind === 'label') continue;
-      const url = records.pictureUrl(rec)!; p.state = 'asked'; this.asked.push(p);
-      if (p.kind === 'cover') this.order({ do: 'cover', id: rec.id, url, crop: rec.crop, tones: !tones, size: this.small.size });
-      else this.order({ do: 'large', id: rec.id, urls: records.largePictures(rec), url, crop: rec.crop, size: this.big.size });
+      const { rec, plain, tones, which, source } = p.look; if (p.state !== 'idle' || plain || p.kind === 'back' || p.kind === 'label' || (p.kind === 'large' && which < 0)) continue;
+      const url = records.pictureUrl(source)!; p.state = 'asked'; this.asked.push(p);
+      if (p.kind === 'large') this.order({ do: 'large', id: rec.id, urls: records.largePictures(source), url, size: this.big.size });
+      else { const spare = which < 0 ? records.spareUrl(rec) : null; this.order({ do: 'cover', id: rec.id, urls: spare ? [url, spare] : [url], crop: source.crop, tones: !tones, size: this.small.size }); }
     }
   }
   private heard(a: Answer): void {
@@ -105,7 +109,7 @@ export class Pictures {
     this.asked = this.asked.filter((x) => x !== p);
     if (a.is === 'nothing') {
       if (p.state === 'asked') { p.state = 'idle'; if (a.what === 'cover' || a.why === 'none') { look.plain = true; look.later = a.why === 'offline'; look.tones = print.tonesFor(look.rec); if (p.used === this.tick) this.wish.push(p); } else p.state = 'missing'; }
-    } else if (p.state === 'asked') { p.px = a.px; p.row = 0; if (a.tones) look.tones = a.tones; this.ready.push(p); }
+    } else if (p.state === 'asked') { p.px = a.px; p.row = 0; if (a.tones) look.tones = a.tones; if (a.is === 'cover' && look.which < 0) look.which = a.which; this.ready.push(p); }
     this.ask(); this.news();
   }
   /** Once per frame: sends a little to the card, and draws at most one designed sleeve. Returns true while there is more to do. */
