@@ -34,6 +34,14 @@ export const bench = {
     if (slow) for (const k of Object.keys(gl)) if (typeof gl[k] === 'function') delete gl[k];
     return { all: all.join(' '), cpu: cpu.join(' '), log };
   },
+  /** Which single calls to the graphics card, or which part of a frame, made the page wait. */
+  async waits(n = 120, slow = 8) {
+    const { stage } = wc, { gl } = bench, P = Object.getPrototypeOf(gl), log = [], all = []; let frame = 0;
+    for (const k of Object.getOwnPropertyNames(P)) { const d = Object.getOwnPropertyDescriptor(P, k); if (typeof d.value !== 'function' || k === 'constructor') continue; const f = d.value; gl[k] = (...a) => { const t = performance.now(), r = f.apply(gl, a), e = performance.now() - t; if (e > slow) log.push([frame, k, r1(e), a.filter((x) => typeof x === 'number' || typeof x === 'string').slice(0, 5).join(',')]); return r; }; }
+    for (; frame < n; frame++) { const a = performance.now(); stage.update(1 / 60, frame / 60); const b = performance.now(); stage.draw(); const c = performance.now(); if (c - a > slow) log.push([frame, 'frame', r1(b - a), r1(c - b)]); all.push(Math.round(c - a)); await bench.tick(); await wait(Math.max(0, 14 - (performance.now() - a))); }
+    for (const k of Object.keys(gl)) if (typeof gl[k] === 'function') delete gl[k];
+    return { all: all.join(' '), log };
+  },
   async states() {
     const { go, run, get } = wc, o = {}; await run(3); o.empty = bench.solo(-1); o.orbit = bench.cost(); go.visit('GH'); await wait(400); await run(5); await wait(500); await run(1); o.crate = bench.cost(); o.planet = bench.solo(0); o.sleeves = bench.solo(1);
     go.pull(); await wait(400); await run(3); o.record = bench.cost(); go.putBack(); await run(2); go.wall(); await wait(400); await run(3); o.wall = bench.cost(); go.wall(); await run(2); o.view = [get().view, get().deck.length]; return o;
