@@ -2,6 +2,7 @@
 import '../core/tokens.css';
 import './ui.css';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { COUNTRIES } from '@shared/countries';
 import type { Filters } from '@shared/types';
 import { useShallow } from 'zustand/react/shallow';
 import { loadDisplay } from '../core/fit';
@@ -18,7 +19,7 @@ import { Sheet } from './sheet';
 import { useSize, type Size } from './size';
 import { Countries, Help, Player, Toast, Top } from './small';
 import { Place, Reel, Voice, type From, type Say } from './voice';
-import { nothing, num, sentence, some, voiceOf } from './words';
+import { inPlace, nothing, num, sentence, some, voiceOf } from './words';
 
 /** The country whose crate I have reached. While I am still falling, the voice says where I am going. */
 function useArrived(stage: Stage | null, flat: boolean): string | null {
@@ -51,7 +52,7 @@ export function Ui({ stage, flat }: { stage: Stage | null; flat: boolean }) {
     <div className="ui" data-wide={size.wide || undefined} data-tall={!size.wide || undefined} data-view={s.view} data-panel={s.panel ?? undefined} data-wall={s.wall || undefined} data-playing={s.playing || undefined} data-flat={flat || undefined} style={vars}>
       <div className="shade" aria-hidden="true" />
       {flat && font && <Flat />}
-      <Top small={s.view !== 'planet'} stage={stage} />
+      <Top stage={stage} crates={!size.wide || s.view === 'record'} />
       {font && <main><Words size={size} stage={stage} flat={flat} /></main>}
       {s.view === 'planet' && !flat && <Countries />}
       <Player />
@@ -72,13 +73,15 @@ function Words({ size, stage, flat }: { size: Size; stage: Stage | null; flat: b
   const picking = s.panel === 'genre' || s.panel === 'decade' ? s.panel : null, seeking = s.panel === 'search', orbit = s.view === 'planet', there = !!s.country && arrived === s.country && !slow;
   const empty = there && s.dealt && !s.n;
 
+  // While the planet spins, the third line runs through places where there is something to find.
+  const spin = useMemo(() => { if (!s.roulette) return undefined; const l = records.levels(s.filters), some = COUNTRIES.filter((c, i) => l[i] && c.id !== s.roulette); return Array.from({ length: 21 }, () => inPlace(some[Math.floor(Math.random() * some.length)]?.id ?? s.roulette!)); }, [s.roulette]); // eslint-disable-line
   const say = useMemo((): Say => {
-    if (s.view === 'mine') { const names = s.crates.map((c) => (c.id === s.mine && name?.trim() ? name.trim() : c.name)), n = names.length; return { lines: names, most: 1, tall: n <= 3 ? undefined : Math.round(n * size.W * 0.112), dim: (i) => s.crates[i].id !== s.mine, on: s.crates.map((c) => ({ label: `Open ${c.name}`, press: () => go.openMine(c.id) })) }; }
+    if (s.view === 'mine' && (size.wide || !rec)) { const names = s.crates.map((c) => (c.id === s.mine && name?.trim() ? name.trim() : c.name)), n = names.length; return { lines: names, most: 1, tall: n <= 3 ? undefined : Math.round(n * size.W * 0.112), dim: (i) => s.crates[i].id !== s.mine, on: s.crates.map((c) => ({ label: `Open ${c.name}`, press: () => go.openMine(c.id), color: c.color })) }; }
     if (rec && (s.mine || there) && !orbit) return { lines: voiceOf(rec), loud: LOUD };
     if (empty && !s.problem) return { lines: nothing(s.filters, s.country!), most: 1 };
     const place = orbit ? s.roulette ?? s.hover : s.country;
-    return { lines: sentence(s.filters, place), most: 1, on: (['genre', 'decade', 'search'] as const).map((p, i) => ({ label: `${['Music', 'Years', 'Place'][i]}: ${sentence(s.filters, place)[i]}`, press: () => go.panel(p), turns: true, open: s.panel === p })) };
-  }, [s, rec, there, empty, orbit, name, size.W]);
+    return { lines: sentence(s.filters, place), most: 1, spin, on: (['genre', 'decade', 'search'] as const).map((p, i) => ({ label: `${['Music', 'Years', 'Place'][i]}: ${sentence(s.filters, place)[i]}`, press: () => go.panel(p), turns: true, open: s.panel === p })) };
+  }, [s, rec, there, empty, orbit, name, size, spin]);
 
   if (s.wall && !flat) return <CrateLine />;
   if (picking) return <Reel key={picking} kind={picking} size={size} from={from} calm={calm} />;
@@ -90,7 +93,7 @@ function Words({ size, stage, flat }: { size: Size; stage: Stage | null; flat: b
     : orbit ? { facts: <Found place={s.roulette ?? s.hover} ready={s.ready} filters={s.filters} />, main: <Main press={go.anywhere}><b>Take me anywhere</b></Main> }
       : s.view === 'mine' && !k ? { facts: <p className="facts"><span>Nothing in here yet. Find a record and press Save.</span></p>, main: <Main press={go.anywhere}><b>Take me anywhere</b></Main>, rest: crate && <CrateTools crate={crate} rename={setName} /> }
         : empty ? ways(s.filters, s.country!)
-          : here ? { facts: k && s.view === 'mine' ? <Who rec={rec} /> : <Facts rec={rec} />, main: <Save rec={rec} />, look: <LookUp rec={rec} />, line: true, rest: s.view === 'record' ? <div className="pulled">{k && <Notes key={k.id} k={k} />}<Songs rec={rec} /><More rec={rec} /></div> : s.view === 'mine' && k && <><Notes key={k.id} k={k} />{crate && <CrateTools crate={crate} rename={setName} />}</> }
+          : here ? { facts: k && s.view === 'mine' && size.wide ? <Who rec={rec} /> : <Facts rec={rec} />, main: <Save rec={rec} />, look: <LookUp rec={rec} />, line: true, rest: s.view === 'record' ? <div className="pulled">{k && <Notes key={k.id} k={k} />}<Songs rec={rec} /><More rec={rec} /></div> : s.view === 'mine' && k && <><Notes key={k.id} k={k} />{crate && <CrateTools crate={crate} rename={setName} />}</> }
             : null;
   const voice = <Voice say={say} size={size} dir={dir} from={from} calm={calm} />;
   if (size.wide) return <>{voice}{parts && <div className="below">{parts.facts}<div className="row">{parts.main}{parts.look}</div>{parts.rest}</div>}{parts?.line && <CrateLine flat={flat} />}</>;

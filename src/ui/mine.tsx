@@ -25,12 +25,13 @@ export function Notes({ k }: { k: Kept }) {
   const video = k.rec.video, moments = momentsIn(note);
   return (
     <div className="notes">
-      <div className="note"><textarea value={note} aria-label="Note" placeholder="Note. Write a time, like 1:42 drum break, and it becomes a link." maxLength={4000} onChange={(e) => { setNote(e.target.value); keep({ note: e.target.value }); }} onBlur={flush} />
-        {moments.length > 0 && <p className="moments">{moments.map((m, i) => (video ? <a key={i} href={records.links.video(k.rec, m.seconds)!} target="_blank" rel="noopener noreferrer"><b>{m.time}</b> {m.text}</a> : <span key={i}><b>{m.time}</b> {m.text}</span>))}</p>}</div>
+      <textarea value={note} aria-label="Note" placeholder="Note. Write a time, like 1:42 drum break, and it becomes a link." maxLength={4000} onChange={(e) => { setNote(e.target.value); keep({ note: e.target.value }); }} onBlur={flush} />
       <div className="measure">
-        <label><span>BPM</span><input value={bpm} inputMode="decimal" onChange={(e) => tempo(e.target.value)} onBlur={flush} /></label><button onPointerDown={(e) => tap(e.timeStamp)} onClick={(e) => { if (e.detail === 0) tap(e.timeStamp); }}>Tap</button>
-        <label><span>Key</span><select value={k.key ?? ''} onChange={(e) => { void go.mine(kept.edit(k.id, { key: e.target.value || null })); }}><option value="" />{k.key && !KEYS.includes(k.key) && <option>{k.key}</option>}{KEYS.map((x) => <option key={x}>{x}</option>)}</select></label>
+        <label>BPM<input value={bpm} inputMode="decimal" onChange={(e) => tempo(e.target.value)} onBlur={flush} /></label>
+        <button onPointerDown={(e) => tap(e.timeStamp)} onClick={(e) => { if (e.detail === 0) tap(e.timeStamp); }}>Tap</button>
+        <label>Key<select value={k.key ?? ''} onChange={(e) => { void go.mine(kept.edit(k.id, { key: e.target.value || null })); }}><option value="" />{k.key && !KEYS.includes(k.key) && <option>{k.key}</option>}{KEYS.map((x) => <option key={x}>{x}</option>)}</select></label>
       </div>
+      {moments.length > 0 && <p className="moments">{moments.map((m, i) => (video ? <a key={i} href={records.links.video(k.rec, m.seconds)!} target="_blank" rel="noopener noreferrer"><b>{m.time}</b> {m.text}</a> : <span key={i}><b>{m.time}</b> {m.text}</span>))}</p>}
     </div>
   );
 }
@@ -78,5 +79,5 @@ export function CrateTools({ crate, rename }: { crate: MyCrate; rename: (name: s
 
 /** In my crates the big lines are the names of the crates, so the record at the front is named here. */
 export function Who({ rec }: { rec: Rec }) {
-  const [who, ...rest] = voiceOf(rec); return <p className="facts"><span><b>{who}</b>{rest.length > 0 && `, ${rest.join(', ')}`}</span><span>{pressing(rec)}</span></p>;
+  const [who, ...rest] = voiceOf(rec); return <p className="facts who"><span><b>{who}</b>{rest.length > 0 && `, ${rest.join(', ')}`}</span><span>{pressing(rec)}</span></p>;
 }
