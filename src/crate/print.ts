@@ -126,8 +126,10 @@ function back(c: Pen, rec: Rec, tones: Tones | null, tracks: readonly Track[] | 
   const a = block(c, rec.artist, w, 74, 8, 2), b = block(c, rec.title, w, 58, 8, 2); let y = put(c, a, x, 46, w, 8) + 18; c.fillStyle = strong; y = put(c, b, x, y, w, 8) + 40; c.fillStyle = ink;
   if (tracks) {
     const side = (t: Track) => /^[A-Z]+/i.exec(t.position)?.[0].toUpperCase() ?? '', second = side(tracks[0]) && tracks.some((t) => side(t) !== side(tracks[0])), left = second ? tracks.filter((t) => side(t) <= 'A') : tracks.slice(0, tracks.length > 7 ? Math.ceil(tracks.length / 2) : 99), rest = tracks.filter((t) => !left.includes(t));
-    const cols = rest.length ? [left, rest] : [left], cw = cols.length > 1 ? (w - 40) / 2 : w * 0.72, most = Math.max(...cols.map((l) => l.length)), size = Math.max(13, Math.min(24, (S - 92 - y) / most / 1.62));
-    cols.forEach((list, i) => { let ty = y + size; const tx = x + i * (cw + 40); for (const t of list) { small(c, t.position, tx, ty, size * 0.8, 'left', size * 1.7); small(c, cut(c, t.title, size, cw - size * 1.9 - (t.duration ? size * 2.4 : 0)), tx + size * 1.9, ty, size); if (t.duration) small(c, t.duration, tx + cw, ty, size * 0.8, 'right'); ty += size * 1.62; } });
+    const cols = rest.length ? [left, rest] : [left], cw = cols.length > 1 ? (w - 40) / 2 : w * 0.72, most = Math.max(...cols.map((l) => l.length)); let size = Math.max(13, Math.min(24, (S - 92 - y) / most / 1.62));
+    // Rather a little smaller than cut off, but never too small to read.
+    const room = (t: Track, z: number) => cw - z * 1.9 - (t.duration ? z * 2.4 : 0), fits = (z: number) => tracks.every((t) => cut(c, t.title, z, room(t, z)) === t.title); while (size > 17 && !fits(size)) size -= 1;
+    cols.forEach((list, i) => { let ty = y + size; const tx = x + i * (cw + 40); for (const t of list) { small(c, t.position, tx, ty, size * 0.8, 'left', size * 1.7); small(c, cut(c, t.title, size, room(t, size)), tx + size * 1.9, ty, size); if (t.duration) small(c, t.duration, tx + cw, ty, size * 0.8, 'right'); ty += size * 1.62; } });
   }
   c.fillRect(x, S - 78, w, 2); foot(c, rec, S - 46, x, S - x);
 }
