@@ -29,6 +29,8 @@ const IDLE = 3.2;
 const TINY = 0.62;
 /** The round piece I stand on in a country that is smaller than the crate, in units. */
 const DISC = 2.3;
+/** How far above the horizon the picture goes when I stand on the ground, as a slope. Higher up its glow is gone, and black costs nothing if nobody paints it. */
+const SKY = 0.1;
 /** How far a country rises when I point at it, in radii. */
 const RISE = 0.017;
 const NUMBER: Record<CountryId, number> = Object.fromEntries(COUNTRIES.map((c, i) => [c.id, i + 1]));
@@ -152,7 +154,7 @@ export function createPlanet(stage: Stage): Layer {
   const paint = (p: Program, l: number) => {
     const { u } = p, near = known.get(p)!, R = now.radius, eye = rig.eye, pix = 2 / (rig.proj[5] * canvas.height), far = eye[0] ** 2 + eye[1] ** 2 + eye[2] ** 2 + 2 * R * eye[1], there = maps?.ready ? maps : null, place = ground && get().country === ground ? PLACES[ground] : null, lat = now.lat * RAD, pitch = 0.022 / R;
     shineOn(l);
-    gl.uniformMatrix4fv(u.uViewProj, false, rig.viewProj); gl.uniformMatrix3fv(u.uTurn, false, turned); gl.uniform3fv(u.uEye, eye); gl.uniform1f(u.uR, R); gl.uniform1f(u.uC, far); gl.uniform1f(u.uPix, pix); gl.uniform1f(u.uLimb, 1 / (2 * R * Math.sqrt(far) * pix)); gl.uniform1f(u.uSkirt, l > 0.05 ? 0.35 : pix * 4);
+    gl.uniformMatrix4fv(u.uViewProj, false, rig.viewProj); gl.uniformMatrix3fv(u.uTurn, false, turned); gl.uniform3fv(u.uEye, eye); gl.uniform1f(u.uR, R); gl.uniform1f(u.uC, far); gl.uniform1f(u.uPix, pix); gl.uniform1f(u.uLimb, 1 / (2 * R * Math.sqrt(far) * pix)); gl.uniform1f(u.uSkirt, l > 0.05 ? SKY : pix * 4);
     gl.uniform3fv(u.uLight, lamp); gl.uniform3fv(u.uBack, back); gl.uniform3fv(u.uKey, mood.key); gl.uniform3fv(u.uRim, mood.rim); gl.uniform1f(u.uStrength, mood.strength); gl.uniform1f(u.uOn, smooth(0, 0.35, dawn));
     gl.uniform1f(u.uLanded, l); gl.uniform1f(u.uLand, there ? 1 : 0); gl.uniform1f(u.uReach, there?.reach ?? 1); gl.uniform1i(u.uMine, place ? NUMBER[ground!] : 0); gl.uniform1f(u.uDisc, place && l > 0.3 && place[2] * RAD * landingRadius(place[2]) < DISC ? DISC * smooth(0.3, 0.9, l) : 0);
     groove[0] = (lat / pitch) % 1; groove[1] = Math.sin(lat); groove[2] = Math.cos(lat); groove[3] = 1 / pitch; gl.uniform4fv(u.uGroove, groove);
@@ -166,7 +168,7 @@ export function createPlanet(stage: Stage): Layer {
 
   // ---------- Standing still ----------
   // In front of a crate the camera rests, and only the light of the room changes. So the ground is worked out once, as numbers that do not depend on
-  // that light, and lit again for every frame. That costs a tenth.
+  // that light, and only lit again for every frame.
   const floats = gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float'), kept = floats ? [gl.createTexture()!, gl.createTexture()!] : null, keptIn = gl.createFramebuffer()!, looked = new Float32Array(16);
   let keptWide = 0, keptHigh = 0, keptAt: CountryId | null = null, keptVersion = -1, keptQuality = -1, stood = 0;
   /** Whether the ground of this frame is in the pictures. Works it out when the camera has not moved for a moment and the fine maps are done. */
@@ -180,7 +182,7 @@ export function createPlanet(stage: Stage): Layer {
     keptAt = at; keptVersion = glass.version; keptQuality = stage.quality; stood = 2; return true;
   };
   const again = () => {
-    const p = relight.get(), { u } = p; p.use(); gl.uniformMatrix4fv(u.uViewProj, false, rig.viewProj); gl.uniform3fv(u.uEye, rig.eye); gl.uniform1f(u.uR, now.radius); gl.uniform1f(u.uSkirt, 0.35); gl.uniform3fv(u.uKey, mood.key); gl.uniform3fv(u.uRim, mood.rim); gl.uniform1f(u.uStrength, mood.strength);
+    const p = relight.get(), { u } = p; p.use(); gl.uniformMatrix4fv(u.uViewProj, false, rig.viewProj); gl.uniform3fv(u.uEye, rig.eye); gl.uniform1f(u.uR, now.radius); gl.uniform1f(u.uSkirt, SKY); gl.uniform3fv(u.uKey, mood.key); gl.uniform3fv(u.uRim, mood.rim); gl.uniform1f(u.uStrength, mood.strength);
     bind(10, kept![0]); bind(11, kept![1]); gl.uniform1i(u.uMix, 10); gl.uniform1i(u.uRest, 11); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); cover(); gl.disable(gl.BLEND); gl.activeTexture(gl.TEXTURE0);
   };
 
