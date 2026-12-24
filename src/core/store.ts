@@ -101,9 +101,10 @@ export const go = {
     set({ view: 'crate', country: id, hover: null, roulette: null, panel: null, wall: false, turned: false, mine: null, deck: [], front: 0, left: 0 });
     void fill(id, get().filters);
   },
-  /** Spin the planet and see where it stops. */
+  /** Spin the planet and see where it stops. From a crate: straight over to another country. */
   anywhere(): void {
-    const to = records.anywhere(get().filters, get().country); if (!to) { say('Nothing matches anywhere. Try any year or any music.'); return; }
+    const { filters, country, view } = get(), to = records.anywhere(filters, country); if (!to) { say('Nothing matches anywhere. Try any year or any music.'); return; }
+    if (view !== 'planet') { go.visit(to); return; }
     records.prefetch(to); set({ view: 'planet', country: null, mine: null, panel: null, wall: false, turned: false, hover: null, roulette: to });
   },
   filter(f: Partial<Filters>): void {
