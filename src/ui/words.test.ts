@@ -5,7 +5,7 @@ import { breakUp } from './set';
 import { sizeFor } from './size';
 import { columnsOf, genresOf, inPlace, momentsIn, nothing, pressing, sentence, tempoOf, voiceOf } from './words';
 
-const rec = (p: Partial<Rec> = {}): Rec => ({ id: 1, artist: 'Test Band', title: 'Test Song', year: 1971, country: 'PA', place: null, genres: 0, label: null, catno: null, kind: null, video: null, crop: null, tones: null, ...p });
+const rec = (p: Partial<Rec> = {}): Rec => ({ id: 1, artist: 'Test Band', title: 'Test Song', year: 1971, country: 'PA', place: null, genres: 0, label: null, catno: null, kind: null, video: null, spare: null, crop: null, tones: null, ...p });
 const track = (position: string): Track => ({ position, title: position, duration: null });
 
 describe('what the big lines say', () => {

@@ -73,6 +73,8 @@ function Words({ size, stage, flat }: { size: Size; stage: Stage | null; flat: b
   const picking = s.panel === 'genre' || s.panel === 'decade' ? s.panel : null, seeking = s.panel === 'search', orbit = s.view === 'planet', there = !!s.country && arrived === s.country && !slow;
   const empty = there && s.dealt && !s.n;
 
+  // Without 3D there is no planet to spin: the surprise is there at once.
+  useEffect(() => { if (flat && s.roulette) go.visit(s.roulette); }, [flat, s.roulette]);
   // While the planet spins, the third line runs through places where there is something to find.
   const spin = useMemo(() => { if (!s.roulette) return undefined; const l = records.levels(s.filters), some = COUNTRIES.filter((c, i) => l[i] && c.id !== s.roulette); return Array.from({ length: 21 }, () => inPlace(some[Math.floor(Math.random() * some.length)]?.id ?? s.roulette!)); }, [s.roulette]); // eslint-disable-line
   const say = useMemo((): Say => {
@@ -99,7 +101,7 @@ function Words({ size, stage, flat }: { size: Size; stage: Stage | null; flat: b
   // What stands below the voice: a line about it, the main button, where to look it up, and the rest.
   const here = !!rec && (there || !!s.mine), k = s.mine ? kept : undefined;
   const parts: { facts: ReactNode; main: ReactNode; look?: ReactNode; rest?: ReactNode; line?: boolean } | null = s.problem ? problem(s.problem, !orbit)
-    : orbit ? { facts: <Found place={s.roulette ?? s.hover} ready={s.ready} filters={s.filters} />, main: <Main press={go.anywhere}><b>Take me anywhere</b></Main> }
+    : orbit ? { facts: <Found place={s.hover} ready={s.ready && !s.roulette} filters={s.filters} />, main: <Main press={go.anywhere}><b>Take me anywhere</b></Main> }
       : s.view === 'mine' && !k ? { facts: <p className="facts"><span>Nothing in here yet. Find a record and press Save.</span></p>, main: <Main press={go.anywhere}><b>Take me anywhere</b></Main>, rest: crate && <CrateTools crate={crate} rename={setName} /> }
         : empty ? ways(s.filters, s.country!)
           : here ? { facts: k && s.view === 'mine' && size.wide ? <Who rec={rec} /> : <Facts rec={rec} />, main: <Save rec={rec} />, look: <LookUp rec={rec} />, line: true, rest: s.view === 'record' ? <div className="pulled">{k && <Notes key={k.id} k={k} />}<Songs rec={rec} /><More rec={rec} /></div> : s.view === 'mine' && k && <><Notes key={k.id} k={k} />{crate && <CrateTools crate={crate} rename={setName} />}</> }
@@ -111,7 +113,7 @@ function Words({ size, stage, flat }: { size: Size; stage: Stage | null; flat: b
 }
 const Main = ({ press, children }: { press: () => void; children: ReactNode }) => <button className="main" onClick={press}>{children}</button>;
 
-/** In orbit: how much there is to find. */
+/** In orbit: how much there is to find. Empty while the planet spins, because the names that run through are not where it will stop. */
 function Found({ place, ready, filters }: { place: string | null; ready: boolean; filters: Filters }) {
   const n = ready ? (place ? records.count(place, filters) : records.total(filters)) : 0, lands = useMemo(() => (ready ? records.levels(filters).reduce((k, x) => k + (x ? 1 : 0), 0) : 0), [ready, filters]);
   return <p className="facts"><span>{!ready ? '\u00a0' : place ? some(n, 'record') : n ? `${some(n, 'record')} from ${some(lands, 'country', 'countries')}` : 'Nothing matches anywhere. Try any year or any music.'}</span></p>;

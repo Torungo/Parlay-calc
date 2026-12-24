@@ -69,10 +69,13 @@ export function Reel({ kind, size, from, calm }: { kind: 'genre' | 'decade'; siz
     const t = setTimeout(() => { if (planet) go.peek({ ...first.current, [kind]: values[at] }); if (kind === 'genre') mood.aim(values[at] === null ? null : hueTones(GENRES[values[at]!].hue)); }, 90);
     return () => clearTimeout(t);
   }, [at]); // eslint-disable-line
-  useEffect(() => () => { const { view, filters: f } = useStore.getState(); if (view === 'planet') mood.aim(f.genre === null ? null : hueTones(GENRES[f.genre].hue)); }, []);
+  // Closed without a choice: everything is as it was before. Only when I went to a country meanwhile, what the planet showed is what I got.
+  const picked = useRef(false);
+  useEffect(() => () => { if (!picked.current && useStore.getState().view !== 'crate') go.peek(first.current); const { view, filters: f } = useStore.getState(); if (view === 'planet') mood.aim(f.genre === null ? null : hueTones(GENRES[f.genre].hue)); }, []);
 
   const pick = (i: number): void => {
     if (!counts[i] && i) return;
+    picked.current = true;
     const l = col.lines[i]; from.current = { way: 'settle', part, y: slot + (l.y - y0) - (box.current?.scrollTop ?? 0) - size.base, size: l.size };
     go.peek(first.current); if (values[i] === first.current[kind]) go.panel(null); else go.filter({ [kind]: values[i] });
   };

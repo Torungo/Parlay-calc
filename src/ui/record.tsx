@@ -75,7 +75,7 @@ export function CrateLine({ flat }: { /** The covers are laid out already. */ fl
   if (view === 'record') return <div className="crateline">{at}{records.links.player(rec) && <button onClick={() => go.play(playing?.id === rec.id ? null : rec)}>{playing?.id === rec.id ? 'Stop' : 'Play'}</button>}<button onClick={go.turn}>{turned ? 'Turn it back' : 'Turn it over'}</button><button onClick={go.putBack}>Put it back</button></div>;
   return (
     <div className="crateline">{at}
-      {!mine && <button onClick={go.deal}>{left ? `Next ${num(Math.min(records.DECK, left))}` : 'Start over'}{left > 0 && <span>{num(left)} left</span>}</button>}
+      {!mine && <button onClick={go.deal}>{!left ? 'Start over' : left > records.DECK ? `Next ${num(records.DECK)}` : `Last ${num(left)}`}{left > records.DECK && <span>{num(left)} left</span>}</button>}
       {!flat && <button onClick={() => go.wall()}>{wall ? 'Put them back' : 'Lay them all out'}</button>}
     </div>
   );
