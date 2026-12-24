@@ -4,7 +4,7 @@ const W = window.Worker; window.Worker = class extends W { constructor(u, o) { s
 const ids = 'AF AL DZ AD AO AG AR AM AU AT AZ BS BH BD BB BY BE BZ BJ BT BO BA BW BR BN BG BF BI KH CM CA CV CF TD CL CN CO KM CG CR HR CU CY CZ DK DJ DM DO CD EC EG SV GQ ER EE SZ ET FJ FI FR GA GM GE DE GH GR GD GT GN GW GY HT HN HU IS IN ID IR IQ IE IL IT CI JM JP JO KZ KE KI XK KW KG LA LV LB LS LR LY LI LT LU MG MW MY MV ML MT MH MR MU MX FM MD MC MN ME MA MZ MM NA NR NP NL NZ NI NE NG KP MK NO OM PK PW PS PA PG PY PE PH PL PT QA RO RU RW KN LC VC WS SM ST SA SN RS SC SL SG SK SI SB SO ZA KR SS ES LK SD SR SE CH SY TW TJ TZ TH TL TG TO TT TN TR TM TV UG UA AE GB US UY UZ VU VA VE VN YE ZM ZW'.split(' ');
 const hues = [0xf0602c, 0x3f86e0, 0xe83a5f, 0xc9402c, 0x46a84a, 0xdb9a36, 0x1fa79c, 0xf0c72e, 0x46c5e2], real = window.fetch.bind(window);
 window.fetch = async (u, o) => {
-  const s = String(u); if (!s.includes('records/') || window.realRecords) return real(u, o);
+  const s = String(u); if (!s.includes('records/')) return real(u, o); if (window.realRecords) return real(window.realRecords + s.split('records/').pop(), o);
   const json = (v) => new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json' } });
   if (s.endsWith('index.json')) return json({ source: 'SPEED TEST', made: '2026-12-24', countries: Object.fromEntries(ids.map((id, i) => [id, { cells: Array.from({ length: 128 }, (_, k) => k % 8 ? 9 : 40 + i * 30), hue: hues[i % 9] }])) });
   if (s.includes('.tracks')) return json({});
