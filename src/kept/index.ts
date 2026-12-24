@@ -54,7 +54,8 @@ export const remove = (id: string): Promise<Mine> => change((m) => ({ ...m, kept
 export const putBack = (k: Kept): Promise<Mine> => change((m) => (m.kept.some((x) => x.id === k.id) ? m : { ...m, kept: [...m.kept, k].sort((a, b) => b.at.localeCompare(a.at)) }));
 export const edit = (id: string, p: Partial<Pick<Kept, 'note' | 'bpm' | 'key' | 'crateId'>>): Promise<Mine> => change((m) => ({ ...m, kept: m.kept.map((k) => (k.id === id ? { ...k, ...p } : k)) }));
 export const aim = (crateId: string): Promise<Mine> => change((m) => ({ ...m, target: crateId }));
-export const newCrate = (name: string, color?: string): Promise<Mine> => change((m) => { const c: MyCrate = { id: newId(), name: name.trim().slice(0, 80) || 'New crate', color: color ?? COLORS[m.crates.length % COLORS.length], createdAt: now() }; return { ...m, crates: [...m.crates, c], target: c.id }; });
+/** Crates stay in the order they were made in, so each is a moment later than the one before. */
+export const newCrate = (name: string, color?: string): Promise<Mine> => change((m) => { const c: MyCrate = { id: newId(), name: name.trim().slice(0, 80) || 'New crate', color: color ?? COLORS[m.crates.length % COLORS.length], createdAt: new Date(Math.max(Date.now(), Date.parse(m.crates.at(-1)!.createdAt) + 1)).toISOString() }; return { ...m, crates: [...m.crates, c], target: c.id }; });
 export const editCrate = (id: string, p: Partial<Pick<MyCrate, 'name' | 'color'>>): Promise<Mine> => change((m) => ({ ...m, crates: m.crates.map((c) => (c.id === id ? { ...c, ...p, name: (p.name ?? c.name).trim().slice(0, 80) || c.name } : c)) }));
 /** Takes a crate and its records away. `undo` brings all of it back. The last crate cannot go. */
 export async function dropCrate(id: string): Promise<{ mine: Mine; undo: () => Promise<Mine> }> {
