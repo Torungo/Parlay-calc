@@ -144,13 +144,13 @@ export function createPlanet(stage: Stage): Layer {
 
   const turned = new Float32Array(9), groove = new Float32Array(4), rise = new Float32Array(2), w = drops.u; drops.use(); gl.uniform1i(w.uState, 6);
   /** Which texture unit each picture has, in every program that draws the ball. */
-  const known = new Set<Program>(), units = ['uWorld', 'uNear0', 'uNear1', 'uNear2', 'uGlow', 'uBands', 'uState', 'uGrain', 'uDrawn', 'uLabel'];
-  const ready = (p: Program): Program => { p.use(); if (!known.has(p)) { known.add(p); units.forEach((n, unit) => gl.uniform1i(p.u[n], unit)); } return p; };
+  const known = new Map<Program, (WebGLUniformLocation | null)[]>(), units = ['uWorld', 'uNear0', 'uNear1', 'uNear2', 'uGlow', 'uBands', 'uState', 'uGrain', 'uDrawn', 'uLabel'];
+  const ready = (p: Program): Program => { p.use(); if (!known.has(p)) { known.set(p, [0, 1, 2].flatMap((k) => [p.u[`uAt${k}`], p.u[`uSize${k}`]])); units.forEach((n, unit) => gl.uniform1i(p.u[n], unit)); } return p; };
   const bind = (unit: number, t: WebGLTexture | null) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
   const cover = () => { gl.disable(gl.CULL_FACE); gl.bindVertexArray(ballShape); gl.drawElements(gl.TRIANGLES, faces.length, gl.UNSIGNED_SHORT, 0); gl.bindVertexArray(null); gl.enable(gl.CULL_FACE); };
   /** Hands everything to one of the programs that draw the ball. `l`: 0 in orbit, 1 on the ground, a little before the camera is quite there. */
-  const paint = ({ u }: Program, l: number) => {
-    const R = now.radius, eye = rig.eye, pix = 2 / (rig.proj[5] * canvas.height), far = eye[0] ** 2 + eye[1] ** 2 + eye[2] ** 2 + 2 * R * eye[1], there = maps?.ready ? maps : null, place = ground && get().country === ground ? PLACES[ground] : null, lat = now.lat * RAD, pitch = 0.022 / R;
+  const paint = (p: Program, l: number) => {
+    const { u } = p, near = known.get(p)!, R = now.radius, eye = rig.eye, pix = 2 / (rig.proj[5] * canvas.height), far = eye[0] ** 2 + eye[1] ** 2 + eye[2] ** 2 + 2 * R * eye[1], there = maps?.ready ? maps : null, place = ground && get().country === ground ? PLACES[ground] : null, lat = now.lat * RAD, pitch = 0.022 / R;
     shineOn(l);
     gl.uniformMatrix4fv(u.uViewProj, false, rig.viewProj); gl.uniformMatrix3fv(u.uTurn, false, turned); gl.uniform3fv(u.uEye, eye); gl.uniform1f(u.uR, R); gl.uniform1f(u.uC, far); gl.uniform1f(u.uPix, pix); gl.uniform1f(u.uLimb, 1 / (2 * R * Math.sqrt(far) * pix)); gl.uniform1f(u.uSkirt, l > 0.05 ? 0.35 : pix * 4);
     gl.uniform3fv(u.uLight, lamp); gl.uniform3fv(u.uBack, back); gl.uniform3fv(u.uKey, mood.key); gl.uniform3fv(u.uRim, mood.rim); gl.uniform1f(u.uStrength, mood.strength); gl.uniform1f(u.uOn, smooth(0, 0.35, dawn));
@@ -160,7 +160,7 @@ export function createPlanet(stage: Stage): Layer {
     for (let k = 0; k < 2; k++) rise[k] = stage.quality && step[k] > 0.004 && !calm ? RISE * step[k] : 0; gl.uniform2fv(u.uRise, rise); gl.uniform4fv(u.uCap, caps); gl.uniform1f(u.uFast, smooth(90, 330, fast));
     gl.uniform1f(u.uMirror, stage.quality && rig.landed > 0.2 ? 0.2 * clamp((l - 0.25) * 3) : 0);
     // The fine maps, unless I am so high that a pixel covers more than they can measure.
-    const near = [u.uAt0, u.uSize0, u.uAt1, u.uSize1, u.uAt2, u.uSize2]; for (let k = 0; k < 3; k++) { const n = there?.near[k]; bind(1 + k, n?.map ?? null); if (n) gl.uniformMatrix3fv(near[2 * k], false, n.at); gl.uniform2f(near[2 * k + 1], n && n.size[1] * R > eye[1] * pix * 3.5 ? n.size[0] : 0, n?.size[1] ?? 1); }
+    for (let k = 0; k < 3; k++) { const n = there?.near[k]; bind(1 + k, n?.map ?? null); if (n) gl.uniformMatrix3fv(near[2 * k], false, n.at); gl.uniform2f(near[2 * k + 1], n && n.size[1] * R > eye[1] * pix * 3.5 ? n.size[0] : 0, n?.size[1] ?? 1); }
     bind(4, glass.glow); bind(5, band); bind(6, glass.state); bind(7, cloud); bind(8, glass.drawn); bind(9, paper); bind(0, there?.world ?? null);
   };
 
@@ -168,16 +168,16 @@ export function createPlanet(stage: Stage): Layer {
   // In front of a crate the camera rests, and only the light of the room changes. So the ground is worked out once, as numbers that do not depend on
   // that light, and lit again for every frame. That costs a tenth.
   const floats = gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float'), kept = floats ? [gl.createTexture()!, gl.createTexture()!] : null, keptIn = gl.createFramebuffer()!, looked = new Float32Array(16);
-  let keptWide = 0, keptHigh = 0, keptOf = '', stood = 0;
+  let keptWide = 0, keptHigh = 0, keptAt: CountryId | null = null, keptVersion = -1, keptQuality = -1, stood = 0;
   /** Whether the ground of this frame is in the pictures. Works it out when the camera has not moved for a moment and the fine maps are done. */
   const rested = (l: number): boolean => {
     let same = l === 1 && !rig.flying && !maps?.busy; const v = rig.viewProj; for (let i = 0; i < 16; i++) if (v[i] !== looked[i]) { same = false; looked[i] = v[i]; }
     if (!same || !kept || !maps?.ready || !store.ready() || !relight.ready()) { stood = 0; return false; }
-    const of = `${get().country} ${glass.version} ${stage.quality}`, fits = canvas.width === keptWide && canvas.height === keptHigh; if (stood > 1 && fits && of === keptOf) return true; if (++stood < 2) return false;
+    const at = get().country, fits = canvas.width === keptWide && canvas.height === keptHigh; if (stood > 1 && fits && at === keptAt && glass.version === keptVersion && stage.quality === keptQuality) return true; if (++stood < 2) return false;
     if (!fits) { keptWide = canvas.width; keptHigh = canvas.height; for (const t of kept) { gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, keptWide, keptHigh, 0, gl.RGBA, gl.HALF_FLOAT, null); for (const [k, x] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, k, x); } }
     paint(ready(store.get()), 1); for (const unit of [10, 11]) bind(unit, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, keptIn); kept.forEach((t, k) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, t, 0)); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); gl.disable(gl.DEPTH_TEST); cover(); gl.enable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    keptOf = of; stood = 2; return true;
+    keptAt = at; keptVersion = glass.version; keptQuality = stage.quality; stood = 2; return true;
   };
   const again = () => {
     const p = relight.get(), { u } = p; p.use(); gl.uniformMatrix4fv(u.uViewProj, false, rig.viewProj); gl.uniform3fv(u.uEye, rig.eye); gl.uniform1f(u.uR, now.radius); gl.uniform1f(u.uSkirt, 0.35); gl.uniform3fv(u.uKey, mood.key); gl.uniform3fv(u.uRim, mood.rim); gl.uniform1f(u.uStrength, mood.strength);

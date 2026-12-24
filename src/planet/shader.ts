@@ -105,7 +105,8 @@ void main() {
 
   // ---- What is here, from the finest map that knows it
   vec4 band = texture(uBands, vec2(uv.y, 0.5)); Spot s;
-  ${orbit ? 's = there(uv);' : 'if (!near(uNear0, uAt0, uSize0, m, s) && !near(uNear1, uAt1, uSize1, m, s) && !near(uNear2, uAt2, uSize2, m, s)) s = there(uv);'}
+  float coarse = 0.0; // the size of its dots, where they are large enough to be seen
+  ${orbit ? 's = there(uv);' : 'if (!near(uNear0, uAt0, uSize0, m, s) && !near(uNear1, uAt1, uSize1, m, s) && !near(uNear2, uAt2, uSize2, m, s)) { s = there(uv); coarse = uReach * 0.25; }'}
   if (uLand == 0.0) s = Spot(-uReach, uReach, 0);
   ${orbit ? '' : `// A country smaller than the crate is a round piece to stand on, with its own outline cut into it.
   if (uDisc > 0.0 && r < uDisc * 1.5 && p.y > -uDisc) { float ring = (uDisc - r) / uR; if (ring > 0.0) s = Spot(ring, min(ring, min(abs(s.coast), s.line)), uMine); else s.line = min(s.line, -ring); }`}
@@ -136,7 +137,7 @@ void main() {
     thick = 1.0 - 1.1 * (pools - 0.3); ${ground ? '' : 'vec4 at = texelFetch(uState, ivec2(s.id, 3), 0); float far = length(m - at.xyz) / at.w; thick += (1.6 * (1.0 - world.a) + 0.2 * min(far * far, 3.0) + 0.9 * (1.0 - c.a)) * (1.0 - LANDED);'}
     float through = (0.5 + 0.5 * lines) * (0.35 + 0.65 * nv); shine = power(c.a, s.id) * (1.0 + 0.9 * halo * (1.0 - LANDED)) * mix(1.0, 0.05, LANDED) * through;
     // The seam: a fine cut that no light comes through. The piece that stands out has none, light pours from its edge instead.
-    float gap = max(0.75 * softEdge, 0.010 / uR), seam = smoothstep(gap - 0.6 * softEdge, gap + 0.6 * softEdge, edge); ${ground ? '' : 'if (side >= 0.0) seam = 1.0;'}
+    float gap = max(max(0.75 * softEdge, 0.010 / uR), coarse * 0.8), seam = smoothstep(gap - 0.6 * softEdge, gap + 0.6 * softEdge, edge); ${ground ? '' : 'if (side >= 0.0) seam = 1.0;'}
     vec3 dx = dFdx(p), dy = dFdy(p), r1 = cross(dy, n), r2 = cross(n, dx); vec3 g = (dFdx(edge) * r1 + dFdy(edge) * r2) * sign(dot(dx, r1)); g /= max(length(g), 1e-9);
     float lip = seam * (1.0 - smoothstep(gap, gap + max(1.2 * softEdge, 0.016 / uR), edge)) * land, cut = mix(1.0, mix(0.35, 1.0, seam), land);
     byLamp = byLamp * cut + lip * (0.004 + 0.05 * sq(max(dot(-g, uLight), 0.0)) * smoothstep(-0.1, 0.4, nl)); byBack = byBack * cut + lip * 0.10 * LANDED * sq(max(dot(-g, uBack), 0.0)) * exp(-r * 0.12);

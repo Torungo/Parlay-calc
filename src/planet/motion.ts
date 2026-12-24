@@ -9,7 +9,7 @@ export type Facing = { lon: number; lat: number };
 const from = vec3(), dir = vec3(), axis = vec3(), side = vec3();
 /**
  * The point of the ball under the pointer, as a direction from its middle. Close to the edge of the ball, and beyond it, where there is nothing
- * to touch, it goes on evenly around the back, so a drag that leaves the planet keeps turning it.
+ * to touch, it goes on around the back, less and less, so a drag that leaves the planet keeps turning it.
  */
 export function touch(o: Vec3, rig: Rig, nx: number, ny: number): void {
   const R = rig.now.radius; rig.ray(nx, ny, from, dir); from[1] += R;
@@ -17,7 +17,7 @@ export function touch(o: Vec3, rig: Rig, nx: number, ny: number): void {
   const b = dot(from, dir), s = Math.sqrt(Math.max(0, far * far - b * b)) / R; // how far from the middle of the ball the ray passes, in radii
   set3(side, from[0] - b * dir[0], from[1] - b * dir[1], from[2] - b * dir[2]); const k = dot(side, axis); set3(side, side[0] - k * axis[0], side[1] - k * axis[1], side[2] - k * axis[2]);
   if (s < 1e-6) { set3(o, axis[0], axis[1], axis[2]); return; }
-  normalize(side); const edge = 0.92, at = (x: number): number => Math.asin(x) - Math.asin((x * R) / far), a = s < edge ? at(s) : at(edge) + (s - edge) * 1.7;
+  normalize(side); const edge = 0.92, at = (x: number): number => Math.asin(x) - Math.asin((x * R) / far), a = s < edge ? at(s) : at(edge) + 1.2 * (1 - Math.exp((edge - s) * 1.6));
   const c = Math.cos(a), i = Math.sin(a); set3(o, c * axis[0] + i * side[0], c * axis[1] + i * side[1], c * axis[2] + i * side[2]);
 }
 /** Which place on the planet lies in that direction. */
@@ -32,7 +32,7 @@ export function follow(now: Facing, held: Facing, q: Vec3): void {
   const over = Math.cos((held.lon - now.lon) * RAD) < 0; // I hold a place beyond the pole
   const d = over ? 180 - Math.asin(away) / RAD : Math.asin(away) / RAD, u = c * Math.cos(d * RAD);
   now.lon = held.lon - d; const lat = (Math.atan2(s, u) + Math.atan2(q[2], q[1])) / RAD;
-  now.lat = clamp(now.lat + turn(now.lat, lat), -TILT, TILT); // the shorter way, or a pull far over the pole would end at the other one
+  now.lat = clamp(now.lat + turn(now.lat, lat), -TILT, TILT); // the shorter way: a pull over the pole must not end at the other one
 }
 
 /** Thrown up to speed, two turns, and braked so that it stops on the spot. Starts with the speed it has. */
