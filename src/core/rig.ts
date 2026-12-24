@@ -21,7 +21,7 @@ export type Shot = {
 const KEYS = ['radius', 'dist', 'pitch', 'yaw', 'ty', 'fov', 'sx', 'sy'] as const;
 
 export const ORBIT = { radius: 100, dist: 372, pitch: 90, yaw: 0, ty: 0, fov: 30, sx: 0, sy: 0 };
-export const LANDED = { dist: 3.55, pitch: 17, yaw: 0, ty: 0.6, fov: 34, sx: 0, sy: 0 };
+export const LANDED = { dist: 3.42, pitch: 20, yaw: 0, ty: 0.8, fov: 36, sx: 0, sy: 0 };
 /** How large a country lies around the crate: its half width in units. Small places get a large planet, large ones a small planet. */
 const AROUND = 4.4;
 export const landingRadius = (halfSizeDegrees: number): number => clamp(AROUND / (Math.max(0.01, halfSizeDegrees) * RAD), 30, 900);
