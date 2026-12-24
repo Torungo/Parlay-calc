@@ -86,7 +86,7 @@ export class Bin {
     this.deck = deck; this.riffle.last = Math.max(0, deck.length - 1); this.riffle.jump(front);
     this.by = deck.map((r, i) => { const s = was.get(r.id); if (!s) return null; was.delete(r.id); s.i = i; return s; });
     for (const s of was.values()) { s.gone = true; s.wait = 0; this.falling.push(s); }
-    this.fill(front, true);
+    this.standing = true; this.fill(front, true);
   }
   /** Everything goes down. Returns whether there was anything. */
   drop(): boolean {
@@ -126,7 +126,7 @@ export class Bin {
     const { rig } = this, p = rig.proj, m = rig.view, phi = bend / BEND, z = -d + BEND * (1 - Math.cos(phi));
     let X = (((x / v.w) * 2 - 1 + p[8]) * d) / p[0], Y = ((1 - (y / v.h) * 2 + p[9]) * d) / p[5]; if (bend) { if (across) X = BEND * Math.sin(phi) + X; else Y = -BEND * Math.sin(phi) + Y; }
     o.x = rig.eye[0] + m[0] * X + m[1] * Y + m[2] * z; o.y = rig.eye[1] + m[4] * X + m[5] * Y + m[6] * z; o.z = rig.eye[2] + m[8] * X + m[9] * Y + m[10] * z;
-    o.a = -Math.asin(m[6]) - (across ? 0 : phi); o.b = Math.atan2(m[2], m[10]) - (across ? phi : 0); o.c = 0; o.r = 0;
+    o.a = -Math.asin(m[6]) - (across ? 0 : phi); o.b = Math.atan2(m[2], m[10]); o.c = 0; o.r = across ? -phi : 0;
   }
   private onWall(o: Pose, i: number, v: Scene): boolean {
     const g = GRID, row = Math.floor(i / g.lanes), lane = (i % g.lanes) - (g.lanes - 1) / 2, away = row - this.scroll.x, unit = (2 * WALL) / this.rig.proj[5] / v.h; // world units per pixel at the wall
@@ -134,9 +134,9 @@ export class Bin {
     this.facing(o, x, y, WALL, v, away * g.step * unit, g.across); o.k = g.size * unit; return Math.abs(away) * g.step < (g.across ? v.w : v.h) * 0.5 + g.step;
   }
   private pulled(o: Pose, s: Sleeve, v: Scene): void {
-    pulledSpot(SPOT, v.w, v.h, v.wide, 1 - clamp(s.turn.x)); const d = (this.rig.proj[5] * v.h) / (2 * SPOT.size), x = SPOT.x + this.swipe.x;
-    this.facing(o, x, SPOT.y, d, v); o.k = 1; const nx = (x / v.w) * 2 - 1, ny = 1 - (SPOT.y / v.h) * 2;
-    o.a -= clamp(v.py - ny, -1, 1) * 0.1; o.b += clamp(v.px - nx, -1, 1) * 0.15 + this.swipe.x * 0.0011;
+    pulledSpot(SPOT, v.w, v.h, v.wide, 1 - clamp(s.turn.x)); const { eye } = this.rig, full = (this.rig.proj[5] * v.h) / (2 * SPOT.size), d = Math.min(full, 0.68 * Math.hypot(eye[0], eye[1], eye[2])), x = SPOT.x + this.swipe.x; // always nearer than the crate
+    this.facing(o, x, SPOT.y, d, v); o.k = d / full; const nx = (x / v.w) * 2 - 1, ny = 1 - (SPOT.y / v.h) * 2;
+    o.a -= clamp(v.py - ny, -1, 1) * 0.1; o.r = clamp(v.px - nx, -1, 1) * 0.15 + this.swipe.x * 0.0011;
   }
 
   // ---------- Time ----------
@@ -146,6 +146,7 @@ export class Bin {
     let moving = riffle.step(dt); const at = riffle.at, front = riffle.front;
     moving = this.box.step(dt) || moving; moving = knock.step(dt) || moving; moving = this.scroll.step(dt) || moving; moving = this.swipe.step(dt) || moving;
     this.dim.to = v.pulled ? 1 : 0; moving = this.dim.step(dt) || moving;
+    if (riffle.skipped) for (let i = 0; i < this.by.length; i++) { const s = this.by[i]; if (s && (i < at - 12 || i > at + DEEP)) { this.by[i] = null; this.free(s); } }
     if (this.standing) { this.fill(front); if (this.wallOn) this.wallNeed(v); }
     for (let i = 0; i < this.by.length; i++) {
       const s = this.by[i]; if (!s) continue; const far = i - at, out = v.pulled && i === front;
@@ -175,10 +176,10 @@ export class Bin {
   /** Where it is, as a pose and as a matrix. */
   private stand(s: Sleeve, v: Scene): void {
     const o = s.at, u = s.slot.x, k = this.knock.x, first = clamp(1 - Math.abs(u)) * (1 - clamp(s.flip.x)), loose = 0.25 + 0.75 * Math.exp(-Math.abs(u) / 9);
-    inCrate(o, u, s.flip.x + (k > 0 ? k * first * 0.4 : 0), s.up.x, s.lift.x); const press = k < 0 ? k * Math.exp(-u / 3) : 0;
+    inCrate(o, u, s.flip.x + (k > 0 ? k * first * 0.4 : 0), s.up.x, s.lift.x, v.wide ? 1 : 0.82); const press = k < 0 ? k * Math.exp(-u / 3) : 0;
     o.a += s.da * 0.014 * (1 - first * 0.7) * loose + press * 0.1; o.y += s.dy * 0.009 * (1 - first) * loose; o.z += press * 0.03; o.x += s.dx * (1 - first * 0.6); o.c = s.dc * (1 - first * 0.5);
     if (s.wall.x > 0.001) { this.onWall(B, s.i, v); if (this.hover === s) { B.k *= 1.05; } const t = s.wall.x; blend(o, o, B, t); o.y += Math.sin(Math.PI * clamp(t)) * 0.25; }
-    if (s.out.x > 0.001 || s.out.x < -0.001) { this.pulled(C, s, v); const t = s.out.x; blend(o, o, C, t); o.y += Math.sin(Math.PI * clamp(t)) * 0.14; o.r = Math.PI * s.turn.x; }
+    if (s.out.x > 0.001 || s.out.x < -0.001) { this.pulled(C, s, v); const t = s.out.x; blend(o, o, C, t); o.y += Math.sin(Math.PI * clamp(t)) * 0.14; o.r += Math.PI * s.turn.x; }
     matrix(s.m, o);
   }
   private write(v: Scene): void {
