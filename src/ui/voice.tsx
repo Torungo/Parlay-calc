@@ -11,7 +11,7 @@ import type { Size } from './size';
 import { inPlace, num, sentence } from './words';
 
 /** Something the big lines say. `on` makes each of them a control. */
-export type Say = { lines: string[]; most?: number | readonly number[]; loud?: readonly number[]; on?: { label: string; press: () => void; /** It turns into a reel. */ turns?: boolean; open?: boolean }[]; dim?: (part: number) => boolean; tall?: number };
+export type Say = { lines: string[]; most?: number | readonly number[]; loud?: readonly number[]; on?: { label: string; press: () => void; /** It turns into a reel. */ turns?: boolean; open?: boolean; /** The color of my crate. */ color?: string }[]; dim?: (part: number) => boolean; tall?: number; /** The last line runs through these first. */ spin?: readonly string[] };
 /** Where a line comes from that I just chose in a reel. The next change of the big lines uses it up. */
 export type From = RefObject<Extract<How, { way: 'settle' }> | null>;
 
@@ -20,9 +20,9 @@ const spanOf = (b: Block, part: number): { top: number; foot: number } => { cons
 /** The voice of the site: a block of lines, all exactly as wide as the block, always in the same place. */
 export function Voice({ say, size, dir, from, calm }: { say: Say; size: Size; dir: 1 | -1; from: From; calm: boolean }) {
   const root = useRef<HTMLDivElement>(null), art = useRef<Lettering | null>(null), was = useRef(size);
-  const key = say.lines.join('\n'), block = useMemo(() => setBlock(say.lines, size.W, say.tall ?? size.H, say.most ?? [2, 3, 2], say.loud), [key, size.W, size.H, say.tall, String(say.most)]); // eslint-disable-line
+  const key = say.lines.join('\n'), block = useMemo(() => setBlock(say.lines, { width: size.W, height: say.tall ?? size.H, most: say.most ?? [2, 3, 2], loud: say.loud }), [key, size.W, size.H, say.tall, String(say.most)]); // eslint-disable-line
   useLayoutEffect(() => {
-    const how: How = calm || was.current !== size ? { way: 'cut' } : from.current ?? { way: 'stretch' };
+    const how: How = calm || was.current !== size ? { way: 'cut' } : say.spin ? { way: 'spin', through: say.spin, seconds: 1.9 } : from.current ?? { way: 'stretch' };
     (art.current ??= new Lettering(root.current!)).set(block, size.W, dir, how); was.current = size; from.current = null;
   }, [block]); // eslint-disable-line
   useLayoutEffect(() => { art.current!.dim(say.dim ?? (() => false)); });
@@ -32,7 +32,7 @@ export function Voice({ say, size, dir, from, calm }: { say: Say; size: Size; di
       {say.on ? say.on.map((c, i) => {
         const s = spanOf(block, i), pad = size.W * 0.0085;
         return <button key={i} className="line" data-line={i} aria-label={c.label} aria-haspopup={c.turns ? 'listbox' : undefined} aria-expanded={c.turns ? c.open ?? false : undefined} style={{ bottom: -s.foot - pad, height: s.foot - s.top + 2 * pad }}
-          onClick={c.press}>{c.turns && <Mark />}</button>;
+          onClick={c.press}>{c.turns && <Mark />}{c.color && <i className="tab" style={{ background: c.color }} />}</button>;
       }) : <h2 className="sr" tabIndex={-1} data-home>{say.lines.join(', ')}</h2>}
     </div>
   );
@@ -49,7 +49,7 @@ export function Reel({ kind, size, from, calm }: { kind: 'genre' | 'decade'; siz
   }, [kind, country]);
   const W = size.wide ? size.W : size.W - 50; // on a phone the counts need a column of their own
   const part = kind === 'genre' ? 0 : 1, start = Math.max(0, values.indexOf(first.current[kind]));
-  const here = useMemo(() => setBlock(sentence(first.current, country), size.W, size.H, 1).lines[part], [size, country, part]);
+  const here = useMemo(() => setBlock(sentence(first.current, country), { width: size.W, height: size.H, most: 1 }).lines[part], [size, country, part]);
   const col = useMemo(() => setColumn(texts, W, { index: start, size: here.size }, W * (size.wide ? 0.13 : 0.16)), [texts, W, size, start, here]);
   const [at, setAt] = useState(start), slot = size.wide ? size.base + here.y : Math.round(size.h * 0.42), y0 = col.lines[0].y, end = col.lines[col.lines.length - 1].y, drag = useRef<{ y: number; top: number; moved: boolean } | null>(null);
   const goTo = (i: number, smooth = true): void => { box.current?.scrollTo({ top: col.lines[i].y - y0, behavior: smooth && !calm ? 'smooth' : 'instant' }); };
@@ -109,7 +109,7 @@ export function Place({ size, calm }: { size: Size; calm: boolean }) {
   const best = found[at] as (typeof found)[number] | undefined, name = best ? byId[best.id].name : '', ends = q && best && fold(name).startsWith(fold(q));
   // The line shows the country's own spelling as far as I typed it, and the rest of it dimmed.
   const lead = best ? inPlace(best.id).slice(0, -name.length) : 'in ', shown = q ? (ends ? lead + name : `in ${q}`) : 'in which country', until = q ? (ends ? lead.length + Math.min(name.length, Math.min(q.length, caret)) : 3 + caret) : 3;
-  const [a, b] = sentence(filters, country), block = useMemo(() => setBlock([a, b, shown], size.W, size.H, 1), [a, b, shown, size]), l = block.lines[2];
+  const [a, b] = sentence(filters, country), block = useMemo(() => setBlock([a, b, shown], { width: size.W, height: size.H, most: 1 }), [a, b, shown, size]), l = block.lines[2];
   const x = Math.max(0, advance(shown.slice(0, until), l.size, l.wdth) * l.pull - l.shift);
   useLayoutEffect(() => { (art.current ??= new Lettering(root.current!)).set(block, size.W, 1, calm ? { way: 'cut' } : { way: 'stretch' }); art.current.dim((p) => p < 2); }, [block]); // eslint-disable-line
   useLayoutEffect(() => { const s = root.current!.querySelector<HTMLElement>('[data-part="2"]:last-of-type'); if (s) s.style.setProperty('--typed', `${advance(shown.slice(0, q ? (ends ? lead.length + q.length : shown.length) : 3), l.size, l.wdth)}px`); });

@@ -109,10 +109,15 @@ function stack(texts: Piece[], width: number, height: number, loud: readonly num
   const s = sizes(lo), over = height - tall(s, gap); // what is left over goes between the lines, up to a point
   return place(texts, width, s, gap + (all.length > 1 ? Math.min(gap * 1.1, Math.max(0, over / (all.length - 1))) : 0));
 }
-/** Sets texts into a rectangle. `most` = the most lines each may take: a long name goes to two or three when that makes the smallest line of the block larger. `loud` = how tall each may be next to the others; 1 if left out. */
-export function setBlock(texts: readonly string[], width: number, height: number, most: number | readonly number[] = 3, loud: readonly number[] = []): Block {
+export type Frame = {
+  width: number; height: number;
+  /** The most lines each text may take, 3 if left out: a long name goes to two or three when that makes the smallest line of the block larger. */ most?: number | readonly number[];
+  /** How tall each may be next to the others, 1 if left out. */ loud?: readonly number[];
+};
+/** Sets texts into a rectangle. */
+export function setBlock(texts: readonly string[], { width, height, most = 3, loud = [] }: Frame): Block {
   const id = `${width}|${height}|${most}|${loud}|${texts.join('\n')}`, known = blocks.get(id); if (known) return known;
-  const ways = texts.map((t, i) => { const out: string[][] = []; for (let n = 1; n <= (typeof most === 'number' ? most : most[i]); n++) { const b = breakUp(t, n, lengthOf); if (!b) break; out.push(b); } return out; });
+  const ways = texts.map((t, i) => { const out: string[][] = []; for (let n = 1; n <= (typeof most === 'number' ? most : most[i] ?? 3); n++) { const b = breakUp(t, n, lengthOf); if (!b) break; out.push(b); } return out; });
   let best: Block = { lines: [], height: 0 }, top = -1;
   const go = (i: number, chosen: Piece[]): void => {
     if (i < texts.length) { for (const w of ways[i]) go(i + 1, [...chosen, ...w.map((text) => ({ text, part: i }))]); return; }
@@ -122,6 +127,8 @@ export function setBlock(texts: readonly string[], width: number, height: number
     if (score > top) { top = score; best = b; }
   };
   if (texts.length) go(0, []);
+  // A deep "g" or "p" in the last line lifts the block a little, so it stays clear of the small words below.
+  const last = best.lines[best.lines.length - 1], lift = last ? Math.max(0, last.down - width * 0.042) : 0; if (lift) for (const l of best.lines) l.y -= lift;
   if (blocks.size > 400) blocks.clear();
   blocks.set(id, best); return best;
 }

@@ -32,7 +32,7 @@ export function Cover({ rec, front, lazy }: { rec: Rec; front?: boolean; lazy?: 
 /** No picture: the plain printed sleeve of a small label. */
 const PAPER = [['#e9dcc0', '#1c1a17'], ['#d8472b', '#f4e6cb'], ['#1f3b4d', '#f0c64a'], ['#e3b23c', '#26201a'], ['#2f5d50', '#f1e4c8'], ['#1b1a19', '#e86a3a']] as const;
 function Plain({ rec }: { rec: Rec }) {
-  const [paper, ink] = PAPER[rec.id % PAPER.length], b = useMemo(() => setBlock(voiceOf(rec).slice(0, 2), 176, 150, 3, [1, 1.3]), [rec]), top = rec.id % 3 === 0;
+  const [paper, ink] = PAPER[rec.id % PAPER.length], b = useMemo(() => setBlock(voiceOf(rec).slice(0, 2), { width: 176, height: 150, loud: [1, 1.3] }), [rec]), top = rec.id % 3 === 0;
   return <svg className="cover" viewBox="0 0 200 200" aria-hidden="true" style={{ background: paper }}>{b.lines.map((l, i) => { const { fontSize, fontVariationSettings } = rest(l); return <text key={i} fill={ink} transform={`translate(${12 - l.shift} ${(top ? 12 + b.height : 188) + l.y}) scale(${l.pull} 1)`} style={{ fontSize, fontVariationSettings }}>{l.text}</text>; })}</svg>;
 }
 /** What the turned sleeve shows. */

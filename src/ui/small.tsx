@@ -8,14 +8,15 @@ import { dock, events, go, useStore } from '../core/store';
 import * as records from '../records';
 import { num, sentence, some } from './words';
 
-export function Top({ small, stage }: { small: boolean; stage: Stage | null }) {
-  const { filters, country, view, panel } = useStore(useShallow((s) => ({ filters: s.filters, country: s.country, view: s.view, panel: s.panel }))), words = sentence(filters, country), open = ['genre', 'decade', 'search'] as const;
+export function Top({ stage, crates }: { stage: Stage | null; /** Name my crates up here, because the big lines say something else. */ crates: boolean }) {
+  const { filters, country, view, panel, mine, all } = useStore(useShallow((s) => ({ filters: s.filters, country: s.country, view: s.view, panel: s.panel, mine: s.mine, all: s.crates }))), words = sentence(filters, country), open = ['genre', 'decade', 'search'] as const;
   return (
     <header className="top">
       <button className="name" onClick={go.home} aria-label="World Crate, back to the planet">World Crate</button>
-      {small && country && <p className="sentence">{open.map((p, i) => <button key={p} onClick={() => go.panel(p)} aria-expanded={panel === p} aria-haspopup="listbox">{words[i]}</button>)}</p>}
+      {view !== 'planet' && country && <p className="sentence">{open.map((p, i) => <button key={p} onClick={() => go.panel(p)} aria-expanded={panel === p} aria-haspopup="listbox">{words[i]}</button>)}</p>}
+      {mine && crates && <p className="sentence mines">{all.map((c) => <button key={c.id} onClick={() => go.openMine(c.id)} aria-pressed={c.id === mine}><i style={{ background: c.color }} />{c.name}</button>)}</p>}
       <button className="ask" onClick={() => go.panel('help')} aria-expanded={panel === 'help'} aria-label="Keys and help">?</button>
-      <button className="mine" onClick={() => (view === 'mine' ? go.home() : go.openMine())} aria-label={undefined}>Your crates <Shelf stage={stage} /></button>
+      <button className="mine" onClick={() => (view === 'mine' ? go.home() : go.openMine())}>Your crates <Shelf stage={stage} /></button>
     </header>
   );
 }
