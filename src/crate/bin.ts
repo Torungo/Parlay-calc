@@ -176,7 +176,7 @@ export class Bin {
   /** Where it is, as a pose and as a matrix. */
   private stand(s: Sleeve, v: Scene): void {
     const o = s.at, u = s.slot.x, k = this.knock.x, first = clamp(1 - Math.abs(u)) * (1 - clamp(s.flip.x)), loose = 0.25 + 0.75 * Math.exp(-Math.abs(u) / 9);
-    inCrate(o, u, s.flip.x + (k > 0 ? k * first * 0.4 : 0), s.up.x, s.lift.x); const press = k < 0 ? k * Math.exp(-u / 3) : 0;
+    inCrate(o, u, s.flip.x + (k > 0 ? k * first * 0.4 : 0), s.up.x, s.lift.x, v.wide ? 1 : 0.82); const press = k < 0 ? k * Math.exp(-u / 3) : 0;
     o.a += s.da * 0.014 * (1 - first * 0.7) * loose + press * 0.1; o.y += s.dy * 0.009 * (1 - first) * loose; o.z += press * 0.03; o.x += s.dx * (1 - first * 0.6); o.c = s.dc * (1 - first * 0.5);
     if (s.wall.x > 0.001) { this.onWall(B, s.i, v); if (this.hover === s) { B.k *= 1.05; } const t = s.wall.x; blend(o, o, B, t); o.y += Math.sin(Math.PI * clamp(t)) * 0.25; }
     if (s.out.x > 0.001 || s.out.x < -0.001) { this.pulled(C, s, v); const t = s.out.x; blend(o, o, C, t); o.y += Math.sin(Math.PI * clamp(t)) * 0.14; o.r += Math.PI * s.turn.x; }
