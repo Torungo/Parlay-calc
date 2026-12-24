@@ -25,6 +25,8 @@ export class Glass {
   /** Row 0: what is. Rows 1 and 2: what the first and the second wave bring, as color and brightness. Row 3: the middle and the size of each country. Row 4: which way the streaks in it run. */
   private data = new Float32Array(ROW * 5); private waves: Wave[] = [];
   readonly state: WebGLTexture; readonly glow: WebGLTexture;
+  /** The same light drawn out along the grooves, for a planet that spins. */
+  readonly drawn: WebGLTexture;
   /** Where the waves start (on the planet) and how far they are, as the shaders want it. */
   readonly from = new Float32Array(6); readonly front = new Float32Array([-1, 0, -1, 0]);
   private changed = true; private stale = true;
@@ -32,7 +34,7 @@ export class Glass {
 
   constructor(private gl: GL, private calm: boolean) {
     this.state = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.state); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, W, 5); this.settings(gl.NEAREST);
-    this.glow = this.picture(); this.between = this.picture(); this.frame = gl.createFramebuffer()!; this.soft = program(gl, SCREEN, GLOW_F);
+    this.glow = this.picture(); this.between = this.picture(); this.drawn = this.picture(); this.frame = gl.createFramebuffer()!; this.soft = program(gl, SCREEN, GLOW_F);
     const at = [0, 0, 0]; this.fill(0, null, null);
     COUNTRIES.forEach((c, i) => { const [lon, lat, half] = PLACES[c.id]; sphere(at, lon, lat); this.sheet(i + 1, at, Math.max(half, 2) * RAD); });
     this.sheet(NOBODY, [0, -1, 0], 0.5);
@@ -64,14 +66,18 @@ export class Glass {
     if (this.waves.length) this.stale = true;
     return this.waves.length > 0;
   }
-  /** Sends what has changed to the graphics card and paints the colored light again. */
-  paint(world: WebGLTexture | null): void {
-    const { gl } = this;
+  private was = 0; private low = 0;
+  /** Sends what has changed to the graphics card and paints the light again. `up`, `step`, `aside`: the countries that stand out, and how far the others step back. `draw`: how far the planet turns while one looks, in whole turns. */
+  paint(world: WebGLTexture | null, up: Int32Array, step: Float32Array, aside: number, draw: number): void {
+    const { gl } = this, now = step[0] + 3 * step[1] + 7 * aside;
     if (this.changed) { this.changed = false; gl.bindTexture(gl.TEXTURE_2D, this.state); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, 5, gl.RGBA, gl.FLOAT, this.data); }
-    if (!this.stale || !world) return;
-    this.stale = false; const { u } = this.soft; this.soft.use(); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame); gl.viewport(0, 0, ...GLOW);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.state); gl.uniform1i(u.uState, 1); gl.uniform1i(u.uFromMap, 0); gl.uniform3fv(u.uFrom, this.from); gl.uniform4fv(u.uFront, this.front); gl.activeTexture(gl.TEXTURE0);
-    for (let k = 0; k < 3; k++) { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, k === 1 ? this.between : this.glow, 0); gl.bindTexture(gl.TEXTURE_2D, k === 0 ? world : k === 1 ? this.glow : this.between); gl.uniform1i(u.uPass, k); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    if (now !== this.was || up[0] !== this.low) { this.was = now; this.low = up[0]; this.stale = true; }
+    if (!world || (!this.stale && draw === 0)) return;
+    const { u } = this.soft; this.soft.use(); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame); gl.viewport(0, 0, GLOW[0], GLOW[1]);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.state); gl.uniform1i(u.uState, 1); gl.uniform1i(u.uFromMap, 0); gl.uniform3fv(u.uFrom, this.from); gl.uniform4fv(u.uFront, this.front); gl.uniform2iv(u.uUp, up); gl.uniform2fv(u.uStep, step); gl.uniform1f(u.uAside, aside); gl.uniform1f(u.uDraw, draw); gl.activeTexture(gl.TEXTURE0);
+    if (this.stale) { this.stale = false; this.pass(0, world, this.glow); this.pass(1, this.glow, this.between); this.pass(2, this.between, this.glow); }
+    if (draw > 0) this.pass(3, this.glow, this.drawn);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
   }
+  private pass(k: number, from: WebGLTexture, to: WebGLTexture): void { const { gl } = this; gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, to, 0); gl.bindTexture(gl.TEXTURE_2D, from); gl.uniform1i(this.soft.u.uPass, k); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 }

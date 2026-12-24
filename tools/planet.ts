@@ -22,7 +22,7 @@ const EXACT = 0.003;
 /** The file counts in finer steps than the source, or small countries would get their staircase back. */
 const FINER = [8, 4] as const;
 /** Bends shorter than this share of the half width are smoothed away: seen from the ground they are only teeth. Never more than this many degrees, or the coasts look melted from orbit. */
-const FLOW = 0.055, FLOW_MOST = 0.32;
+const FLOW = 0.095, FLOW_MOST = 0.32;
 /** Islands smaller than this share of the country's half width, squared, are left out. */
 const SPECK = 0.0085;
 
