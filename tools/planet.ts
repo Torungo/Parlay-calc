@@ -18,7 +18,11 @@ import { encode, NOBODY, type Line } from '../src/planet/land';
 import places from '../src/core/places.json';
 
 /** How far a line may be off, as a share of the half width of the country. */
-const EXACT = 0.0042;
+const EXACT = 0.003;
+/** The file counts in finer steps than the source, or small countries would get their staircase back. */
+const FINER = [8, 4] as const;
+/** Bends shorter than this share of the half width are smoothed away: seen from the ground they are only teeth. Never more than this many degrees, or the coasts look melted from orbit. */
+const FLOW = 0.055, FLOW_MOST = 0.32;
 /** Islands smaller than this share of the country's half width, squared, are left out. */
 const SPECK = 0.0085;
 
@@ -58,6 +62,25 @@ for (const s of shapes) {
 }
 console.log(`${sides} rings, ${wrong} run the other way, ${dropped.size} specks left out`);
 
+// ---------- A line that flows ----------
+/** Takes steps and teeth out of a line, the ones in the source's grid too, without shrinking it (Taubin: a step in, a slightly larger step out). `wave`: the shortest bend that stays, in degrees. */
+function smooth(line: P[], wave: number): P[] {
+  const c = Math.max(0.1, Math.cos((line[line.length >> 1][1] * ky + ty) / DEG)), p = line.map(([x, y]) => [x * kx * c, y * ky]), closed = line[0][0] === line[line.length - 1][0] && line[0][1] === line[line.length - 1][1];
+  let whole = 0; for (let i = 1; i < p.length; i++) whole += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+  const n = Math.max(closed ? 12 : 2, Math.round(whole / (wave / 8))), at: number[][] = []; if (!closed && whole < wave * 0.6) return line;
+  for (let i = 0, k = 1, done = 0; i <= n; i++) { // evenly spaced
+    const goal = whole * i / n; let l = Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]);
+    while (done + l < goal && k < p.length - 1) { done += l; k++; l = Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]); }
+    const t = l ? Math.min(1, (goal - done) / l) : 0; at.push([p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t]);
+  }
+  for (let pass = 0; pass < 44; pass++) {
+    const by = pass % 2 ? -0.53 : 0.5, was = at.map((q) => [...q]);
+    for (let i = closed ? 0 : 1; i < n; i++) { const a = was[(i - 1 + n) % n], b = was[closed ? (i + 1) % n : i + 1]; for (const k of [0, 1]) at[i][k] += by * ((a[k] + b[k]) / 2 - was[i][k]); }
+    if (closed) at[n] = [...at[0]];
+  }
+  return at.map(([x, y], i) => (!closed && i === 0 ? line[0] : !closed && i === n ? line[line.length - 1] : [x / c / kx, y / ky]));
+}
+
 // ---------- Fewer points ----------
 /** Visvalingam: takes the point away that changes the shape least, again and again. Areas in square degrees, true to scale at that latitude. */
 function thin(line: P[], least: number): P[] {
@@ -83,11 +106,11 @@ const across: [from: number, to: number, land: number][] = [];
 let before = 0, after = 0;
 arcs.forEach((arc, i) => {
   const l = left[i], r = right[i]; if (l === r || dropped.has(i)) return; // both sides the same country: Hong Kong and China
-  const off = EXACT * Math.min(l ? half(l) : Infinity, r ? half(r) : Infinity), step = Math.max(0, Math.floor(Math.log2(off / 2.2 / kx)));
+  const size = Math.min(l ? half(l) : Infinity, r ? half(r) : Infinity), off = EXACT * size, step = Math.max(0, Math.floor(Math.log2(off / 2.2 / kx * FINER[0])));
   const cut = (p: P): boolean => p[0] <= 0 || p[0] >= edge;
   let piece: P[] = [];
   const flush = () => {
-    if (piece.length > 1) { before += piece.length; const points = thin(piece, off * off * 1.1); after += points.length; lines.push({ left: l, right: r, step, points }); }
+    if (piece.length > 1) { before += piece.length; const points = thin(smooth(piece, Math.min(FLOW_MOST, Math.max(0.013, FLOW * size))), off * off * 1.1).map(([x, y]) => [Math.round(x * FINER[0]), Math.round(y * FINER[1])] as P); after += points.length; lines.push({ left: l, right: r, step, points }); }
     piece = [];
   };
   arc.forEach((p, k) => {
@@ -103,7 +126,7 @@ arcs.forEach((arc, i) => {
 across.push([Math.round((-90 - ty) / ky), Math.min(...arcs.flatMap((a) => a.filter((p) => p[0] <= 0).map((p) => p[1]))), NOBODY]);
 
 lines.sort((a, b) => Math.min(a.left || 999, a.right || 999) - Math.min(b.left || 999, b.right || 999));
-const raw = encode({ kx, ky, tx, ty, lines, across }), packed = gzipSync(raw, { level: 9 });
+const raw = encode({ kx: kx / FINER[0], ky: ky / FINER[1], tx, ty, lines, across: across.map(([a, b, n]) => [a * FINER[1], b * FINER[1], n]) }), packed = gzipSync(raw, { level: 9 });
 writeFileSync(new URL('../src/planet/land.bin', import.meta.url), packed);
 const segments = lines.reduce((n, l) => n + l.points.length - 1, 0);
 console.log(across.map(([a, b, n]) => `${(a * ky + ty).toFixed(3)}..${(b * ky + ty).toFixed(3)} ${COUNTRIES[n - 1]?.id ?? 'nobody'}`).join(', '));

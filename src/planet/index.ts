@@ -6,20 +6,20 @@ import { COUNTRIES } from '@shared/countries';
 import type { CountryId } from '@shared/types';
 import { PLACES } from '../core/director';
 import { buffer, program } from '../core/gl';
-import { clamp, damp, RAD, set3, Spring, turn, vec3 } from '../core/math';
+import { clamp, damp, lerp, normalize, RAD, set3, Spring, turn, vec3 } from '../core/math';
 import type { Tones } from '../core/mood';
 import { landingRadius, ORBIT, sphere } from '../core/rig';
 import type { Layer, Stage, Touch } from '../core/stage';
 import { go, useStore } from '../core/store';
 import * as records from '../records';
-import { bands } from './bands';
+import { bands, grain } from './bands';
 import { Glass, tonesOf } from './glass';
 import { decode, type Land } from './land';
 import file from './land.bin?url';
 import { Maps } from './maps';
 import { follow, placeAt, Spin, touch, TILT } from './motion';
 import { spot } from './raster';
-import { BALL_F, BALL_V, BEAD_F, BEAD_V } from './shader';
+import { BALL_F, BALL_V, DROP_F, DROP_V } from './shader';
 
 /** Degrees per second when nobody touches it. */
 const IDLE = 3.2;
@@ -35,7 +35,7 @@ const load = (): Promise<Land> => (land ??= fetch(file).then((r) => { if (!r.ok 
 
 export function createPlanet(stage: Stage): Layer {
   const { gl, rig, mood } = stage;
-  const ball = program(gl, BALL_V, BALL_F), beads = program(gl, BEAD_V, BEAD_F), glass = new Glass(gl, stage.calm), band = bands(gl);
+  const ball = program(gl, BALL_V, BALL_F), beads = program(gl, DROP_V, DROP_F), glass = new Glass(gl, stage.calm), band = bands(gl), sheet = grain(gl);
   let maps: Maps | null = null;
   void load().then((l) => { if (gl.isContextLost()) return; maps = new Maps(gl, l, Math.min(screen.width, screen.height) < 700); if (stage.calm) maps.step(true); stage.wake(); }, () => { window.addEventListener('online', () => stage.wake(), { once: true }); });
 
@@ -135,25 +135,26 @@ export function createPlanet(stage: Stage): Layer {
     draw() {
       const m = rig.planet, R = now.radius, v = rig.view; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) turned[3 * i + j] = m[4 * i + j] / R;
       const pix = 2 / (rig.proj[5] * (gl.canvas as HTMLCanvasElement).height), far = rig.eye[0] ** 2 + rig.eye[1] ** 2 + rig.eye[2] ** 2 + 2 * R * rig.eye[1];
-      const [bx, by, bz] = [0.8, -0.22, -0.3]; set3(back, v[0] * bx + v[1] * by + v[2] * bz, v[4] * bx + v[5] * by + v[6] * bz, v[8] * bx + v[9] * by + v[10] * bz); const bl = Math.hypot(back[0], back[1], back[2]); back[0] /= bl; back[1] /= bl; back[2] /= bl;
+      // The second light: from behind on the right in orbit, low over the horizon when I stand on the ground.
+      const l = rig.landed; set3(back, lerp(v[0] * 0.8 - v[1] * 0.22 - v[2] * 0.3, 0.24, l), lerp(v[4] * 0.8 - v[5] * 0.22 - v[6] * 0.3, 0.2, l), lerp(v[8] * 0.8 - v[9] * 0.22 - v[10] * 0.3, -0.95, l)); normalize(back);
       ball.use();
       gl.uniformMatrix4fv(u.uViewProj, false, rig.viewProj); gl.uniformMatrix3fv(u.uTurn, false, turned); gl.uniform3fv(u.uEye, rig.eye); gl.uniform1f(u.uR, R); gl.uniform1f(u.uC, far); gl.uniform1f(u.uPix, pix);
       gl.uniform1f(u.uLimb, 1 / (2 * R * Math.sqrt(far) * pix)); gl.uniform1f(u.uSkirt, rig.landed > 0.05 ? 0.35 : pix * 4); gl.uniform1f(u.uLanded, rig.landed); gl.uniform1f(u.uStrength, mood.strength); gl.uniform1f(u.uLand, maps?.ids ? 1 : 0); gl.uniform1f(u.uReach, maps?.reach ?? 1);
       gl.uniform3fv(u.uLight, rig.light); gl.uniform3fv(u.uBack, back); gl.uniform3fv(u.uKey, mood.key); gl.uniform3fv(u.uFill, mood.fill); gl.uniform3fv(u.uRim, mood.rim);
       gl.uniform1i(u.uMine, country ? NUMBER[country] : 0); gl.uniform1i(u.uUp, upId); gl.uniform1f(u.uStep, clamp(up.x, 0, 1.3)); gl.uniform1f(u.uDisc, country && rig.landed > 0.3 && PLACES[country][2] * RAD * landingRadius(PLACES[country][2]) < DISC ? DISC : 0);
-      const pitch = 0.034 / R; groove[0] = (now.lat * RAD / pitch) % 1; groove[1] = Math.sin(now.lat * RAD); groove[2] = Math.cos(now.lat * RAD); groove[3] = 1 / pitch; gl.uniform4fv(u.uGroove, groove);
+      const pitch = 0.022 / R; groove[0] = (now.lat * RAD / pitch) % 1; groove[1] = Math.sin(now.lat * RAD); groove[2] = Math.cos(now.lat * RAD); groove[3] = 1 / pitch; gl.uniform4fv(u.uGroove, groove);
       gl.uniform3fv(u.uFrom, glass.from); gl.uniform4fv(u.uFront, glass.front);
       const under = stage.quality === 1 && rig.landed > 0.2 ? 0.2 * clamp((rig.landed - 0.2) * 4) : 0; gl.uniform1f(u.uMirror, under);
       const near = maps?.near, tall = rig.eye[1] * pix; // the fine maps only where their dots are not far smaller than those of the screen
       for (let k = 0; k < 3; k++) { const n = near?.[k], fits = n && ground && ground !== 'mine' && n.size[0] > 0 && !maps!.busy && n.size[1] * R > tall * 3.5; gl.activeTexture(gl.TEXTURE1 + k); gl.bindTexture(gl.TEXTURE_2D, n?.map ?? null); gl.uniform1i(u[`uNear${k}`], 1 + k); if (n) gl.uniformMatrix3fv(u[`uAt${k}`], false, n.at); gl.uniform2f(u[`uSize${k}`], fits ? n.size[0] : 0, n?.size[1] ?? 1); }
-      gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, glass.glow); gl.uniform1i(u.uGlow, 4); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, band); gl.uniform1i(u.uBands, 5); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, glass.state); gl.uniform1i(u.uState, 6);
+      gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, glass.glow); gl.uniform1i(u.uGlow, 4); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, band); gl.uniform1i(u.uBands, 5); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, glass.state); gl.uniform1i(u.uState, 6); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, sheet); gl.uniform1i(u.uGrain, 7);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, maps?.world ?? null); gl.uniform1i(u.uWorld, 0);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.CULL_FACE);
       gl.bindVertexArray(ballShape); gl.drawElements(gl.TRIANGLES, faces.length, gl.UNSIGNED_SHORT, 0);
       const away = 1 - clamp((rig.landed - 0.25) * 4);
       if (maps?.ids && away > 0) {
-        beads.use(); gl.uniformMatrix4fv(w.uViewProj, false, rig.viewProj); gl.uniformMatrix3fv(w.uTurn, false, turned); gl.uniform3fv(w.uEye, rig.eye); gl.uniform1f(w.uR, R); gl.uniform1f(w.uLeast, 4.4 * stage.scale); gl.uniform2f(w.uScreen, (gl.canvas as HTMLCanvasElement).width, (gl.canvas as HTMLCanvasElement).height);
-        gl.uniform1i(w.uUp, upId); gl.uniform1f(w.uStep, clamp(up.x, 0, 1.3)); gl.uniform1f(w.uAway, away); gl.uniform3fv(w.uKey, mood.key); gl.uniform3fv(w.uFrom, glass.from); gl.uniform4fv(w.uFront, glass.front); gl.uniform1i(w.uState, 6);
+        beads.use(); gl.uniformMatrix4fv(w.uViewProj, false, rig.viewProj); gl.uniformMatrix3fv(w.uTurn, false, turned); gl.uniform3fv(w.uEye, rig.eye); gl.uniform1f(w.uR, R); gl.uniform1f(w.uLeast, 3.6 * stage.scale); gl.uniform2f(w.uScreen, (gl.canvas as HTMLCanvasElement).width, (gl.canvas as HTMLCanvasElement).height);
+        gl.uniform1i(w.uUp, upId); gl.uniform1f(w.uStep, clamp(up.x, 0, 1.3)); gl.uniform1f(w.uAway, away); gl.uniform3fv(w.uFrom, glass.from); gl.uniform4fv(w.uFront, glass.front); gl.uniform1i(w.uState, 6);
         gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(beadShape); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, small.length); gl.enable(gl.DEPTH_TEST);
       }
       gl.bindVertexArray(null); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE);

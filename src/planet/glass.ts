@@ -22,8 +22,8 @@ const NOWHERE = [0, 0, 0];
 type Wave = { at: number; seconds: number; strength: number };
 
 export class Glass {
-  /** Row 0: what is. Rows 1 and 2: what the first and the second wave bring, as color and brightness. Row 3: the middle and the size of each country. */
-  private data = new Float32Array(ROW * 4); private waves: Wave[] = [];
+  /** Row 0: what is. Rows 1 and 2: what the first and the second wave bring, as color and brightness. Row 3: the middle and the size of each country. Row 4: which way the streaks in it run. */
+  private data = new Float32Array(ROW * 5); private waves: Wave[] = [];
   readonly state: WebGLTexture; readonly glow: WebGLTexture;
   /** Where the waves start (on the planet) and how far they are, as the shaders want it. */
   readonly from = new Float32Array(6); readonly front = new Float32Array([-1, 0, -1, 0]);
@@ -31,11 +31,15 @@ export class Glass {
   private soft: Program; private between: WebGLTexture; private frame: WebGLFramebuffer;
 
   constructor(private gl: GL, private calm: boolean) {
-    this.state = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.state); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, W, 4); this.settings(gl.NEAREST);
+    this.state = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.state); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, W, 5); this.settings(gl.NEAREST);
     this.glow = this.picture(); this.between = this.picture(); this.frame = gl.createFramebuffer()!; this.soft = program(gl, SCREEN, GLOW_F);
     const at = [0, 0, 0]; this.fill(0, null, null);
-    COUNTRIES.forEach((c, i) => { const [lon, lat, half] = PLACES[c.id]; sphere(at, lon, lat); this.data.set([...at, Math.max(half, 2) * RAD], ROW * 3 + (i + 1) * 4); });
-    this.data.set([0, -1, 0, 0.5], ROW * 3 + NOBODY * 4);
+    COUNTRIES.forEach((c, i) => { const [lon, lat, half] = PLACES[c.id]; sphere(at, lon, lat); this.sheet(i + 1, at, Math.max(half, 2) * RAD); });
+    this.sheet(NOBODY, [0, -1, 0], 0.5);
+  }
+  private sheet(n: number, [x, y, z]: number[], size: number): void {
+    const a = n * 2.4, l = Math.hypot(x, z) || 1, e = [z / l, 0, -x / l], u = [y * e[2], z * e[0] - x * e[2], -y * e[0]]; // east and north there
+    this.data.set([x, y, z, size], ROW * 3 + n * 4); this.data.set([...e.map((v, i) => v * Math.cos(a) + u[i] * Math.sin(a)), (n * 0.37) % 1], ROW * 4 + n * 4);
   }
   private settings(filter: number): void { const { gl } = this; for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); }
   private picture(): WebGLTexture { const { gl } = this, t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, ...GLOW); this.settings(gl.LINEAR); return t; }
@@ -63,7 +67,7 @@ export class Glass {
   /** Sends what has changed to the graphics card and paints the colored light again. */
   paint(world: WebGLTexture | null): void {
     const { gl } = this;
-    if (this.changed) { this.changed = false; gl.bindTexture(gl.TEXTURE_2D, this.state); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, 4, gl.RGBA, gl.FLOAT, this.data); }
+    if (this.changed) { this.changed = false; gl.bindTexture(gl.TEXTURE_2D, this.state); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, 5, gl.RGBA, gl.FLOAT, this.data); }
     if (!this.stale || !world) return;
     this.stale = false; const { u } = this.soft; this.soft.use(); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame); gl.viewport(0, 0, ...GLOW);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.state); gl.uniform1i(u.uState, 1); gl.uniform1i(u.uFromMap, 0); gl.uniform3fv(u.uFrom, this.from); gl.uniform4fv(u.uFront, this.front); gl.activeTexture(gl.TEXTURE0);
