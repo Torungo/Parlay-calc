@@ -7,7 +7,7 @@ import { COUNTRIES } from '@shared/countries';
 import { GENRES, type CountryId } from '@shared/types';
 import { PLACES } from '../core/director';
 import { displayReady } from '../core/fit';
-import { buffer, program } from '../core/gl';
+import { buffer, program, programSoon, type Program } from '../core/gl';
 import { clamp, damp, ease, lerp, normalize, RAD, set3, smooth, Spring, turn, vec3 } from '../core/math';
 import type { Tones } from '../core/mood';
 import { landingRadius, ORBIT, sphere } from '../core/rig';
@@ -21,7 +21,7 @@ import file from './land.bin?url';
 import { Maps } from './maps';
 import { follow, placeAt, Spin, touch, TILT } from './motion';
 import { spot } from './raster';
-import { BALL_F, BALL_V, DROP_F, DROP_V } from './shader';
+import { BALL_V, ballF, DROP_F, DROP_V, REST_F } from './shader';
 
 /** Degrees per second when nobody touches it. */
 const IDLE = 3.2;
@@ -39,7 +39,8 @@ const load = (): Promise<Land> => (land ??= fetch(file).then((r) => { if (!r.ok 
 
 export function createPlanet(stage: Stage): Layer {
   const { gl, rig, mood, canvas, calm } = stage, get = useStore.getState;
-  const ball = program(gl, BALL_V, BALL_F), drops = program(gl, DROP_V, DROP_F), glass = new Glass(gl, calm), band = bands(gl), cloud = clouds(gl), paper = gl.createTexture()!; label(gl, paper, false); let printed = false;
+  // The ball first, the rest is compiled beside the page while I look at it.
+  const ball = program(gl, BALL_V, ballF('orbit')), fall = programSoon(gl, BALL_V, ballF('fall')), store = programSoon(gl, BALL_V, ballF('ground')), relight = programSoon(gl, BALL_V, REST_F), drops = program(gl, DROP_V, DROP_F), glass = new Glass(gl, calm), band = bands(gl), cloud = clouds(gl), paper = gl.createTexture()!; label(gl, paper, false); let printed = false;
   let maps: Maps | null = null;
   const fetchLand = (): void => void load().then((l) => { if (!gl.isContextLost()) { maps = new Maps(gl, l, Math.min(screen.width, screen.height) < 700); stage.wake(); } }, () => window.addEventListener('online', fetchLand, { once: true }));
   fetchLand();
@@ -48,7 +49,7 @@ export function createPlanet(stage: Stage): Layer {
   const RINGS = [...Array.from({ length: 21 }, (_, i) => i / 20), 2], TURNS = 256, net = new Float32Array(RINGS.length * (TURNS + 1) * 2), faces = new Uint16Array((RINGS.length - 1) * TURNS * 6);
   RINGS.forEach((r, i) => { for (let j = 0; j <= TURNS; j++) net.set([r, j / TURNS], (i * (TURNS + 1) + j) * 2); });
   for (let i = 0, k = 0; i < RINGS.length - 1; i++) for (let j = 0; j < TURNS; j++) { const a = i * (TURNS + 1) + j, b = a + TURNS + 1; for (const v of [a, b, a + 1, a + 1, b, b + 1]) faces[k++] = v; }
-  const ballShape = gl.createVertexArray()!; gl.bindVertexArray(ballShape); buffer(gl, net); gl.enableVertexAttribArray(ball.a.aAt); gl.vertexAttribPointer(ball.a.aAt, 2, gl.FLOAT, false, 0, 0); buffer(gl, faces, gl.ELEMENT_ARRAY_BUFFER);
+  const ballShape = gl.createVertexArray()!; gl.bindVertexArray(ballShape); buffer(gl, net); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); buffer(gl, faces, gl.ELEMENT_ARRAY_BUFFER);
   const small = COUNTRIES.filter((c) => c.dot || PLACES[c.id][2] < TINY), at = [0, 0, 0];
   const middles = Float32Array.from(small.flatMap((c) => { sphere(at, PLACES[c.id][0], PLACES[c.id][1]); return [...at, NUMBER[c.id]]; }));
   const dropShape = gl.createVertexArray()!; gl.bindVertexArray(dropShape); buffer(gl, middles); gl.enableVertexAttribArray(drops.a.aAt); gl.vertexAttribPointer(drops.a.aAt, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(drops.a.aAt, 1); gl.bindVertexArray(null);
@@ -122,10 +123,11 @@ export function createPlanet(stage: Stage): Layer {
   };
   const off = useStore.subscribe(heed); canvas.addEventListener('webglcontextlost', off, { once: true });
 
-  /** The fine maps around the place I am going to: from orbit as soon as I choose it, from another country once I am more than halfway there. */
-  let ground: CountryId | null = null;
-  const prepare = () => {
-    const to = get().country; if (!maps?.ready || !to || to === ground) return;
+  /** The fine maps around the place I am going to: from orbit when I have pointed at it for a moment or it is chosen, from another country once I am more than halfway there. */
+  let ground: CountryId | null = null, wish: CountryId | null = null, since = 0;
+  const prepare = (dt: number) => {
+    const s = get(), to = s.country ?? s.roulette ?? (rig.landed < 0.1 ? s.hover : null); if (to !== wish) { wish = to; since = 0; } since += dt;
+    if (!maps?.ready || !to || to === ground || (to === s.hover && since < 0.14)) return;
     const [lon, lat, half] = PLACES[to]; if (ground && rig.landed > 0.5) { const [l, p] = PLACES[ground], away = (a: number, b: number) => Math.hypot(turn(now.lon, a) * Math.cos(b * RAD), now.lat - b); if (away(lon, lat) > away(l, p)) return; }
     ground = to; maps.stand(lon, lat, landingRadius(half)); if (calm) maps.step(true);
   };
@@ -133,50 +135,78 @@ export function createPlanet(stage: Stage): Layer {
   // ---------- The lamp ----------
   let dawn = get().view === 'planet' ? 0 : 1; const lamp = vec3(), back = vec3();
   /** When the page opens the lamp is swung over the record: the bright line comes from the left edge to its place. After that it stands still. */
-  const shineOn = () => {
-    const v = rig.view, L = rig.light, l = rig.landed, a = calm ? 0 : -1.5 * (1 - ease.outBack(dawn, 0.7)), c = Math.cos(a), s = Math.sin(a), x = v[1], y = v[5], z = v[9], k = (x * L[0] + y * L[1] + z * L[2]) * (1 - c);
+  const shineOn = (l: number) => {
+    const v = rig.view, L = rig.light, a = calm ? 0 : -1.5 * (1 - ease.outBack(dawn, 0.7)), c = Math.cos(a), s = Math.sin(a), x = v[1], y = v[5], z = v[9], k = (x * L[0] + y * L[1] + z * L[2]) * (1 - c);
     set3(lamp, L[0] * c + (y * L[2] - z * L[1]) * s + x * k, L[1] * c + (z * L[0] - x * L[2]) * s + y * k, L[2] * c + (x * L[1] - y * L[0]) * s + z * k);
     // The second light: from behind on the right in orbit, low over the horizon when I stand on the ground.
     set3(back, lerp(v[0] * 0.8 - v[1] * 0.22 - v[2] * 0.3, 0.24, l), lerp(v[4] * 0.8 - v[5] * 0.22 - v[6] * 0.3, 0.2, l), lerp(v[8] * 0.8 - v[9] * 0.22 - v[10] * 0.3, -0.95, l)); normalize(back);
   };
 
-  const turned = new Float32Array(9), groove = new Float32Array(4), rise = new Float32Array(2), u = ball.u, w = drops.u, nearAt = [u.uAt0, u.uAt1, u.uAt2], nearSize = [u.uSize0, u.uSize1, u.uSize2];
-  ball.use(); [u.uWorld, u.uNear0, u.uNear1, u.uNear2, u.uGlow, u.uBands, u.uState, u.uGrain, u.uDrawn, u.uLabel].forEach((x, unit) => gl.uniform1i(x, unit)); drops.use(); gl.uniform1i(w.uState, 6);
+  const turned = new Float32Array(9), groove = new Float32Array(4), rise = new Float32Array(2), w = drops.u; drops.use(); gl.uniform1i(w.uState, 6);
+  /** Which texture unit each picture has, in every program that draws the ball. */
+  const known = new Set<Program>(), units = ['uWorld', 'uNear0', 'uNear1', 'uNear2', 'uGlow', 'uBands', 'uState', 'uGrain', 'uDrawn', 'uLabel'];
+  const ready = (p: Program): Program => { p.use(); if (!known.has(p)) { known.add(p); units.forEach((n, unit) => gl.uniform1i(p.u[n], unit)); } return p; };
   const bind = (unit: number, t: WebGLTexture | null) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
+  const cover = () => { gl.disable(gl.CULL_FACE); gl.bindVertexArray(ballShape); gl.drawElements(gl.TRIANGLES, faces.length, gl.UNSIGNED_SHORT, 0); gl.bindVertexArray(null); gl.enable(gl.CULL_FACE); };
+  /** Hands everything to one of the programs that draw the ball. `l`: 0 in orbit, 1 on the ground, a little before the camera is quite there. */
+  const paint = ({ u }: Program, l: number) => {
+    const R = now.radius, eye = rig.eye, pix = 2 / (rig.proj[5] * canvas.height), far = eye[0] ** 2 + eye[1] ** 2 + eye[2] ** 2 + 2 * R * eye[1], there = maps?.ready ? maps : null, place = ground && get().country === ground ? PLACES[ground] : null, lat = now.lat * RAD, pitch = 0.022 / R;
+    shineOn(l);
+    gl.uniformMatrix4fv(u.uViewProj, false, rig.viewProj); gl.uniformMatrix3fv(u.uTurn, false, turned); gl.uniform3fv(u.uEye, eye); gl.uniform1f(u.uR, R); gl.uniform1f(u.uC, far); gl.uniform1f(u.uPix, pix); gl.uniform1f(u.uLimb, 1 / (2 * R * Math.sqrt(far) * pix)); gl.uniform1f(u.uSkirt, l > 0.05 ? 0.35 : pix * 4);
+    gl.uniform3fv(u.uLight, lamp); gl.uniform3fv(u.uBack, back); gl.uniform3fv(u.uKey, mood.key); gl.uniform3fv(u.uRim, mood.rim); gl.uniform1f(u.uStrength, mood.strength); gl.uniform1f(u.uOn, smooth(0, 0.35, dawn));
+    gl.uniform1f(u.uLanded, l); gl.uniform1f(u.uLand, there ? 1 : 0); gl.uniform1f(u.uReach, there?.reach ?? 1); gl.uniform1i(u.uMine, place ? NUMBER[ground!] : 0); gl.uniform1f(u.uDisc, place && l > 0.3 && place[2] * RAD * landingRadius(place[2]) < DISC ? DISC * smooth(0.3, 0.9, l) : 0);
+    groove[0] = (lat / pitch) % 1; groove[1] = Math.sin(lat); groove[2] = Math.cos(lat); groove[3] = 1 / pitch; gl.uniform4fv(u.uGroove, groove);
+    gl.uniform3fv(u.uFrom, glass.from); gl.uniform4fv(u.uFront, glass.front); gl.uniform2iv(u.uUp, up); gl.uniform2fv(u.uStep, step); gl.uniform1f(u.uAside, aside.x);
+    for (let k = 0; k < 2; k++) rise[k] = stage.quality && step[k] > 0.004 && !calm ? RISE * step[k] : 0; gl.uniform2fv(u.uRise, rise); gl.uniform4fv(u.uCap, caps); gl.uniform1f(u.uFast, smooth(90, 330, fast));
+    gl.uniform1f(u.uMirror, stage.quality && rig.landed > 0.2 ? 0.2 * clamp((l - 0.25) * 3) : 0);
+    // The fine maps, unless I am so high that a pixel covers more than they can measure.
+    const near = [u.uAt0, u.uSize0, u.uAt1, u.uSize1, u.uAt2, u.uSize2]; for (let k = 0; k < 3; k++) { const n = there?.near[k]; bind(1 + k, n?.map ?? null); if (n) gl.uniformMatrix3fv(near[2 * k], false, n.at); gl.uniform2f(near[2 * k + 1], n && n.size[1] * R > eye[1] * pix * 3.5 ? n.size[0] : 0, n?.size[1] ?? 1); }
+    bind(4, glass.glow); bind(5, band); bind(6, glass.state); bind(7, cloud); bind(8, glass.drawn); bind(9, paper); bind(0, there?.world ?? null);
+  };
+
+  // ---------- Standing still ----------
+  // In front of a crate the camera rests, and only the light of the room changes. So the ground is worked out once, as numbers that do not depend on
+  // that light, and lit again for every frame. That costs a tenth.
+  const floats = gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float'), kept = floats ? [gl.createTexture()!, gl.createTexture()!] : null, keptIn = gl.createFramebuffer()!, looked = new Float32Array(16);
+  let keptWide = 0, keptHigh = 0, keptOf = '', stood = 0;
+  /** Whether the ground of this frame is in the pictures. Works it out when the camera has not moved for a moment and the fine maps are done. */
+  const rested = (l: number): boolean => {
+    let same = l === 1 && !rig.flying && !maps?.busy; const v = rig.viewProj; for (let i = 0; i < 16; i++) if (v[i] !== looked[i]) { same = false; looked[i] = v[i]; }
+    if (!same || !kept || !maps?.ready || !store.ready() || !relight.ready()) { stood = 0; return false; }
+    const of = `${get().country} ${glass.version} ${stage.quality}`, fits = canvas.width === keptWide && canvas.height === keptHigh; if (stood > 1 && fits && of === keptOf) return true; if (++stood < 2) return false;
+    if (!fits) { keptWide = canvas.width; keptHigh = canvas.height; for (const t of kept) { gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, keptWide, keptHigh, 0, gl.RGBA, gl.HALF_FLOAT, null); for (const [k, x] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, k, x); } }
+    paint(ready(store.get()), 1); for (const unit of [10, 11]) bind(unit, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, keptIn); kept.forEach((t, k) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, t, 0)); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); gl.disable(gl.DEPTH_TEST); cover(); gl.enable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    keptOf = of; stood = 2; return true;
+  };
+  const again = () => {
+    const p = relight.get(), { u } = p; p.use(); gl.uniformMatrix4fv(u.uViewProj, false, rig.viewProj); gl.uniform3fv(u.uEye, rig.eye); gl.uniform1f(u.uR, now.radius); gl.uniform1f(u.uSkirt, 0.35); gl.uniform3fv(u.uKey, mood.key); gl.uniform3fv(u.uRim, mood.rim); gl.uniform1f(u.uStrength, mood.strength);
+    bind(10, kept![0]); bind(11, kept![1]); gl.uniform1i(u.uMix, 10); gl.uniform1i(u.uRest, 11); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); cover(); gl.disable(gl.BLEND); gl.activeTexture(gl.TEXTURE0);
+  };
+
   return {
     update(dt) {
       const s = get(), orbit = s.view === 'planet'; let moving = false;
-      prepare(); if (maps?.busy) { maps.step(calm); moving = true; }
+      prepare(dt); if (maps?.busy) { maps.step(calm); if (!maps.ready) maps.step(); moving = true; } // two slices per frame while the page opens
       if (!printed && displayReady()) { printed = true; label(gl, paper, true); }
       if (dawn < 1) { dawn = Math.min(1, dawn + dt / (calm ? 0.4 : 1.15)); moving = true; }
       if (maps?.ready && s.ready && !lit) { lit = true; wave(calm ? 0.6 : 1.25, 1.15); }
-      if (orbit) { moving = turnIt(dt) || moving; if (over && !holding && !spin && !aiming && rest <= 0 && maps?.ready) { const id = pick(px, py, 12); if (id !== mine) point(id); stage.cursor(id ? 'pointer' : rig.lonLatAt(px, py) ? 'grab' : 'default'); } } else fast = 0;
+      if (orbit) { moving = turnIt(dt) || moving; if (over && !holding && !spin && !aiming && rest <= 0 && maps?.ready) { const id = pick(px, py, 12); if (id !== mine) point(id); stage.cursor(id ? 'pointer' : rig.lonLatAt(px, py) ? 'grab' : 'default'); } } else { fast = 0; if (kept && maps?.ready && !rig.flying && rig.landed >= 0.8 && stood < 2) moving = true; } // until the ground is kept
       for (let k = 0; k < 2; k++) { const l = lifts[k]; moving = l.by.step(dt) || moving; up[k] = l.id; step[k] = clamp(l.by.x, 0, 1.3); } moving = aside.step(dt) || moving;
       moving = glass.update(dt) || moving; glass.paint(maps?.ready ? maps.world : null, up, step, aside.x, fast > 60 ? (fast / 60) * 1.6 / 360 : 0);
       return moving;
     },
     draw() {
-      const m = rig.planet, R = now.radius, eye = rig.eye, l = rig.landed; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) turned[3 * i + j] = m[4 * i + j] / R;
-      const pix = 2 / (rig.proj[5] * canvas.height), far = eye[0] ** 2 + eye[1] ** 2 + eye[2] ** 2 + 2 * R * eye[1], there = maps?.ready ? maps : null, place = ground && get().country === ground ? PLACES[ground] : null, lat = now.lat * RAD, pitch = 0.022 / R;
-      shineOn(); ball.use();
-      gl.uniformMatrix4fv(u.uViewProj, false, rig.viewProj); gl.uniformMatrix3fv(u.uTurn, false, turned); gl.uniform3fv(u.uEye, eye); gl.uniform1f(u.uR, R); gl.uniform1f(u.uC, far); gl.uniform1f(u.uPix, pix); gl.uniform1f(u.uLimb, 1 / (2 * R * Math.sqrt(far) * pix)); gl.uniform1f(u.uSkirt, l > 0.05 ? 0.35 : pix * 4);
-      gl.uniform3fv(u.uLight, lamp); gl.uniform3fv(u.uBack, back); gl.uniform3fv(u.uKey, mood.key); gl.uniform3fv(u.uRim, mood.rim); gl.uniform1f(u.uStrength, mood.strength); gl.uniform1f(u.uOn, smooth(0, 0.35, dawn));
-      gl.uniform1f(u.uLanded, l); gl.uniform1f(u.uLand, there ? 1 : 0); gl.uniform1f(u.uReach, there?.reach ?? 1); gl.uniform1i(u.uMine, place ? NUMBER[ground!] : 0); gl.uniform1f(u.uDisc, place && l > 0.3 && place[2] * RAD * landingRadius(place[2]) < DISC ? DISC * smooth(0.3, 0.8, l) : 0);
-      groove[0] = (lat / pitch) % 1; groove[1] = Math.sin(lat); groove[2] = Math.cos(lat); groove[3] = 1 / pitch; gl.uniform4fv(u.uGroove, groove);
-      gl.uniform3fv(u.uFrom, glass.from); gl.uniform4fv(u.uFront, glass.front); gl.uniform2iv(u.uUp, up); gl.uniform2fv(u.uStep, step); gl.uniform1f(u.uAside, aside.x);
-      for (let k = 0; k < 2; k++) rise[k] = stage.quality && step[k] > 0.004 && !calm ? RISE * step[k] : 0; gl.uniform2fv(u.uRise, rise); gl.uniform4fv(u.uCap, caps); gl.uniform1f(u.uFast, smooth(90, 330, fast));
-      gl.uniform1f(u.uMirror, stage.quality && l > 0.2 ? 0.2 * clamp((l - 0.2) * 4) : 0);
-      // The fine maps, unless I am so high that a pixel covers more than they can measure.
-      for (let k = 0; k < 3; k++) { const n = there?.near[k]; bind(1 + k, n?.map ?? null); if (n) gl.uniformMatrix3fv(nearAt[k], false, n.at); gl.uniform2f(nearSize[k], n && n.size[1] * R > eye[1] * pix * 3.5 ? n.size[0] : 0, n?.size[1] ?? 1); }
-      bind(4, glass.glow); bind(5, band); bind(6, glass.state); bind(7, cloud); bind(8, glass.drawn); bind(9, paper); bind(0, there?.world ?? null);
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.CULL_FACE); gl.bindVertexArray(ballShape); gl.drawElements(gl.TRIANGLES, faces.length, gl.UNSIGNED_SHORT, 0);
+      const m = rig.planet, R = now.radius, eye = rig.eye, l = clamp(rig.landed / 0.8), there = maps?.ready ? maps : null, orbit = !rig.flying && get().view === 'planet'; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) turned[3 * i + j] = m[4 * i + j] / R;
+      if (rested(l)) { again(); return; }
+      paint(ready(orbit ? ball : fall.get()), l); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); cover();
       const away = (1 - clamp((l - 0.25) * 4)) * (1 - smooth(90, 330, fast));
       if (there && away > 0) {
         drops.use(); gl.uniformMatrix4fv(w.uViewProj, false, rig.viewProj); gl.uniformMatrix3fv(w.uTurn, false, turned); gl.uniform3fv(w.uEye, eye); gl.uniform1f(w.uR, R); gl.uniform1f(w.uLeast, 3.6 * stage.scale); gl.uniform2f(w.uScreen, canvas.width, canvas.height);
         gl.uniform2iv(w.uUp, up); gl.uniform2fv(w.uStep, step); gl.uniform1f(w.uAside, aside.x); gl.uniform1f(w.uAway, away); gl.uniform3fv(w.uFrom, glass.from); gl.uniform4fv(w.uFront, glass.front);
-        gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(dropShape); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, small.length); gl.enable(gl.DEPTH_TEST);
+        gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(dropShape); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, small.length); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.bindVertexArray(null);
       }
-      gl.bindVertexArray(null); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE); gl.activeTexture(gl.TEXTURE0);
+      gl.disable(gl.BLEND);
     },
     touch(e: Touch) {
       px = e.nx; py = e.ny;

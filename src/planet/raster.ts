@@ -5,12 +5,12 @@ export const COLS = 2048, ROWS = 1024;
 
 /**
  * Every line changes the country at the spot where it crosses a row, so it is enough to write down the changes and add them up from the west.
- * Two lines that cross each other by a hair leave a wrong number only between them.
+ * Two lines that cross each other by a hair leave a wrong number only between them. Stops now and then, so that a frame can be drawn in between.
  */
-export function raster({ points, start, left, right, across }: Land): Uint8Array {
-  const change = new Int16Array(COLS * ROWS), out = new Uint8Array(COLS * ROWS), kx = COLS / 360, ky = ROWS / 180;
-  for (let i = 0; i < left.length; i++) {
-    const step = right[i] - left[i];
+export function* raster({ points, start, left, right, across }: Land): Generator<void, Uint8Array> {
+  const change = new Int16Array(COLS * ROWS), out = new Uint8Array(COLS * ROWS), kx = COLS / 360, ky = ROWS / 180; yield;
+  for (let i = 0, done = 0; i < left.length; i++) {
+    const step = right[i] - left[i]; if ((done += start[i + 1] - start[i]) > 20_000) { done = 0; yield; }
     for (let p = start[i]; p < start[i + 1] - 1; p++) {
       const x0 = (points[2 * p] + 180) * kx - 0.5, y0 = (points[2 * p + 1] + 90) * ky - 0.5, x1 = (points[2 * p + 2] + 180) * kx - 0.5, y1 = (points[2 * p + 3] + 90) * ky - 0.5;
       const north = y1 > y0, from = Math.ceil(north ? y0 : y1), to = Math.ceil(north ? y1 : y0), k = (x1 - x0) / (y1 - y0);
@@ -18,7 +18,7 @@ export function raster({ points, start, left, right, across }: Land): Uint8Array
     }
   }
   for (const [a, b, land] of across) for (let row = Math.ceil((a + 90) * ky - 0.5); row < (b + 90) * ky - 0.5; row++) change[row * COLS] += land;
-  for (let row = 0, k = 0; row < ROWS; row++) for (let col = 0, n = 0; col < COLS; col++, k++) { n += change[k]; out[k] = n > 0 && n < 199 ? n : 0; }
+  for (let row = 0, k = 0; row < ROWS; row++) { if (row % 256 === 0) yield; for (let col = 0, n = 0; col < COLS; col++, k++) { n += change[k]; out[k] = n > 0 && n < 199 ? n : 0; } }
   return out;
 }
 export const spot = (lon: number, lat: number): number => {

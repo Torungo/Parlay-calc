@@ -29,7 +29,9 @@ export class Glass {
   readonly drawn: WebGLTexture;
   /** Where the waves start (on the planet) and how far they are, as the shaders want it. */
   readonly from = new Float32Array(6); readonly front = new Float32Array([-1, 0, -1, 0]);
-  private changed = true; private stale = true;
+  /** Counts up whenever a wave has passed. */
+  version = 0;
+  private changed = true; private stale = true; private begun = false;
   private soft: Program; private between: WebGLTexture; private frame: WebGLFramebuffer;
 
   constructor(private gl: GL, private calm: boolean) {
@@ -53,11 +55,13 @@ export class Glass {
   /** New values run over the planet from here. A wave that is still running goes on; a third one lets the first finish at once. */
   send(filters: Filters, from: Vec3, seconds: number, strength: number): void {
     if (this.waves.length === 2) this.land();
-    const k = this.waves.length; this.fill(k + 1, filters, records.levels(filters)); this.from.set(this.calm ? NOWHERE : from, k * 3); this.waves.push({ at: 0, seconds, strength: this.calm ? 0 : strength });
+    const k = this.waves.length; this.fill(k + 1, filters, records.levels(filters));
+    if (!this.begun) { this.begun = true; for (let i = 0; i < ROW; i++) if (i % 4 < 3) this.data[i] = this.data[ROW + i]; } // the first light already has the right color
+    this.from.set(this.calm ? NOWHERE : from, k * 3); this.waves.push({ at: 0, seconds, strength: this.calm ? 0 : strength });
   }
   /** The first wave is over: what it brought is what is. */
   private land(): void {
-    this.data.copyWithin(0, ROW, ROW * 3); this.waves.shift(); this.from.copyWithin(0, 3); this.changed = this.stale = true;
+    this.data.copyWithin(0, ROW, ROW * 3); this.waves.shift(); this.from.copyWithin(0, 3); this.changed = this.stale = true; this.version++;
   }
   update(dt: number): boolean {
     for (const w of this.waves) w.at += dt / w.seconds;
