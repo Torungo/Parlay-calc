@@ -38,6 +38,8 @@ export class Stage {
   quality: 0 | 1 = 1;
   /** For people who asked their system for less motion: no idle spinning, no flights. Cut or fade instead. */
   readonly calm: boolean;
+  /** Development only: time stands still until a script moves it, see still.ts. */
+  readonly still: boolean;
   /** Where the pointer is, eased. For light and parallax. */
   readonly pointer = { x: 0, y: 0, over: false };
   lead: Layer | null = null;
@@ -48,10 +50,10 @@ export class Stage {
   private presses = new Map<number, { x: number; y: number; x0: number; y0: number; t: number; vx: number; vy: number; drag: boolean }>();
   private gone = new AbortController();
 
-  constructor(readonly canvas: HTMLCanvasElement, opts: { calm?: boolean } = {}) {
+  constructor(readonly canvas: HTMLCanvasElement, opts: { calm?: boolean; still?: boolean } = {}) {
     const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     if (!gl) throw new Error('no-webgl');
-    this.gl = gl; this.calm = opts.calm ?? false;
+    this.gl = gl; this.calm = opts.calm ?? false; this.still = opts.still ?? false;
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.clearColor(0, 0, 0, 1);
     const on = <K extends keyof HTMLElementEventMap>(k: K, f: (e: HTMLElementEventMap[K]) => void, passive = true) => canvas.addEventListener(k, f, { signal: this.gone.signal, passive });
     on('pointermove', (e) => this.moved(e)); on('pointerdown', (e) => this.pressed(e)); on('pointerup', (e) => this.released(e)); on('pointercancel', (e) => this.released(e, true));
@@ -64,24 +66,26 @@ export class Stage {
 
   add(...layers: Layer[]): void { this.layers.push(...layers); layers.forEach((l) => l.resize?.()); this.wake(); }
   /** Something changed: draw again, and keep going until everything rests. */
-  wake(): void { this.awake = 2; if (!this.frame && !document.hidden) this.frame = requestAnimationFrame(this.tick); }
+  wake(): void { this.awake = 2; if (!this.frame && !document.hidden && !this.still) this.frame = requestAnimationFrame(this.tick); }
 
   private tick = (at: number): void => {
     this.frame = 0;
     if (document.hidden) return;
     const gap = this.last ? at - this.last : 0; this.last = at;
     if (gap) this.watch(gap);
-    this.step(Math.min(0.05, gap / 1000 || 1 / 60), at / 1000);
+    this.update(Math.min(0.05, gap / 1000 || 1 / 60), at / 1000); this.draw();
     if (this.awake > 0) this.frame = requestAnimationFrame(this.tick); else this.last = 0;
   };
-  /** One frame. Tests call this themselves, with their own clock. */
-  step(dt: number, now: number): void {
+  /** Moves everything on by `dt` seconds. */
+  update(dt: number, now: number): void {
     const p = this.pointer, k = 1 - Math.exp(-dt * 9), wasX = p.x, wasY = p.y;
     p.x += (this.aim.x - p.x) * k; p.y += (this.aim.y - p.y) * k;
     let moving = Math.abs(p.x - wasX) + Math.abs(p.y - wasY) > 1e-4;
     moving = this.rig.update(dt) || moving; moving = this.mood.update(dt) || moving;
     for (const l of this.layers) moving = l.update(dt, now) || moving;
     this.awake = moving ? 2 : this.awake - 1; // one more frame after the last change, so the end of it is drawn too
+  }
+  draw(): void {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     for (const l of this.layers) l.draw();
@@ -104,7 +108,7 @@ export class Stage {
     if (this.canvas.width !== cw || this.canvas.height !== ch) { this.canvas.width = cw; this.canvas.height = ch; }
     this.rig.aspect = w / h; this.rig.place();
     for (const l of this.layers) l.resize?.();
-    if (this.layers.length) { this.step(0, performance.now() / 1000); this.wake(); } // drawn at once, so a resize never flashes black
+    if (this.layers.length) { this.update(0, performance.now() / 1000); this.draw(); this.wake(); } // drawn at once, so a resize never flashes black
   }
 
   // ---------- Pointer ----------

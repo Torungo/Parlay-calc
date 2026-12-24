@@ -2,7 +2,7 @@
 import type { CountryId } from '@shared/types';
 import places from './places.json';
 import { LANDED, landingRadius, ORBIT, type Shot } from './rig';
-import type { Stage } from './stage';
+import type { Layer, Stage } from './stage';
 import { useStore, type State } from './store';
 
 export const PLACES = places as unknown as Record<CountryId, [lon: number, lat: number, halfSize: number]>;
@@ -20,13 +20,13 @@ function layout(s: State, w: number, h: number): { sx: number; sy: number; dist:
   return wide ? { sx: 0.3, sy: 0.04, dist: Math.max(1, 1.5 / (w / h)) } : { sx: 0, sy: 0.3, dist: Math.max(1, (h / w) * 0.72) };
 }
 
-export function direct(stage: Stage): () => void {
+export function direct(stage: Stage, layers: { planet: Layer; crate: Layer }): () => void {
   const { rig } = stage;
   let at: string | null = null;
   const orbit = (): Partial<Shot> => ({ ...ORBIT, radius: rig.now.radius, dist: (ORBIT.dist / ORBIT.radius) * rig.now.radius });
   const look = (s: State): void => {
     const to = s.view === 'planet' ? 'orbit' : s.country ?? 'mine', l = layout(s, stage.width, stage.height);
-    Object.assign(rig.nudge, l);
+    Object.assign(rig.nudge, l); stage.lead = s.view === 'planet' ? layers.planet : layers.crate;
     if (to === at) { stage.wake(); return; }
     const first = at === null; at = to;
     if (to === 'orbit') { if (!first) void rig.fly(orbit(), stage.calm ? 0 : 1.35, -1); }

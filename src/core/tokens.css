@@ -1,0 +1,34 @@
+@import '@fontsource-variable/anybody/wdth.css';
+@import '@fontsource-variable/instrument-sans/wght.css';
+
+/* The light in the room, set by core/mood.ts from what I look at. Registered, so they fade instead of jump. */
+@property --key { syntax: '<color>'; inherits: true; initial-value: #ffb072; }
+@property --glow { syntax: '<color>'; inherits: true; initial-value: #ffd9b0; }
+@property --key-ink { syntax: '<color>'; inherits: true; initial-value: #22110a; }
+
+:root {
+  color-scheme: dark;
+  --void: #000;                          /* the dark around everything */
+  --ink: #f3eee5;                        /* words */
+  --ink-2: rgb(243 238 229 / 0.68);      /* words that can wait */
+  --ink-3: rgb(243 238 229 / 0.46);      /* the smallest details, never something I must read */
+  --line: rgb(243 238 229 / 0.17);
+  --display: 'Anybody Variable', 'Arial Black', Impact, sans-serif;   /* wdth 50 to 150 */
+  --text: 'Instrument Sans Variable', system-ui, sans-serif;
+  --edge: clamp(20px, 3.3vw, 56px);      /* the page's margin */
+  --out: cubic-bezier(0.16, 1, 0.3, 1); --in-out: cubic-bezier(0.65, 0, 0.35, 1); --spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
+  transition: --key 0.6s, --glow 0.6s, --key-ink 0.6s;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body, #root { height: 100%; }
+html { background: var(--void); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { overflow: hidden; overscroll-behavior: none; background: var(--void); color: var(--ink); font: 450 15px/1.45 var(--text); font-optical-sizing: auto; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+button, input, textarea, select { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; text-align: inherit; }
+button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--glow); outline-offset: 4px; }
+::selection { background: var(--key); color: var(--key-ink); }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The picture behind everything. The page lies on top and lets the pointer through where it is empty. */
+.stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: 0; }

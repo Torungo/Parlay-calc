@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import * as kept from '../kept';
 import * as records from '../records';
 
-/** planet: in orbit. crate: standing at a crate in a country. record: one record pulled out of it. mine: my own crates, the same crate with my records in it. */
+/** planet: in orbit. crate: standing at a crate in a country. record: one record pulled out of it. mine: one of my own crates, the same crate with my records in it. */
 export type View = 'planet' | 'crate' | 'record' | 'mine';
 export type Panel = 'genre' | 'decade' | 'search' | 'help' | null;
 export type Toast = { id: number; text: string; undo?: () => void };
@@ -42,7 +42,7 @@ export type State = {
   crates: MyCrate[]; kept: Kept[];
   /** The crate that S saves into. */
   target: string | null;
-  /** view mine: which of my crates is open. null = the list of them. */
+  /** view mine: which of my crates is open. null in every other view. */
   mine: string | null;
 
   panel: Panel;
@@ -122,6 +122,12 @@ export const go = {
   },
   /** Pull a sleeve out, the front one if none is named. */
   pull(i = get().front): void { const { deck, view } = get(); if (!deck[i] || view === 'planet') return; set({ front: i, view: 'record', turned: false, wall: false }); },
+  /** Puts these right behind the front record and flips to them: more by the same artist, from the same label. Ones that are already in the crate move up. */
+  tuck(recs: Rec[]): void {
+    const { deck, front, view } = get(), now = deck[front]; if (!now || !recs.length || view === 'mine') return;
+    const ids = new Set(recs.map((r) => r.id)); ids.delete(now.id); const add = recs.filter((r) => ids.has(r.id)), before = deck.slice(0, front).filter((r) => !ids.has(r.id));
+    if (add.length) set({ deck: [...before, now, ...add, ...deck.slice(front + 1).filter((r) => !ids.has(r.id))], front: before.length + 1, turned: false });
+  },
   putBack(): void { if (get().view === 'record') set({ view: get().mine ? 'mine' : 'crate', turned: false }); },
   turn(): void { if (get().view === 'record') set({ turned: !get().turned }); },
   wall(on = !get().wall): void { if (get().deck.length && (get().view === 'crate' || get().view === 'mine')) set({ wall: on }); },
@@ -129,17 +135,19 @@ export const go = {
   back(): void {
     const s = get();
     if (s.panel) set({ panel: null }); else if (s.view === 'record') go.putBack(); else if (s.wall) set({ wall: false });
-    else if (s.view === 'mine' && s.mine) go.openMine(null); else if (s.view !== 'planet') go.home();
+    else if (s.view !== 'planet') go.home();
   },
   home(): void { ask++; set({ view: 'planet', country: null, mine: null, roulette: null, hover: null, panel: null, wall: false, turned: false, dealt: true }); },
   play(rec: Rec | null): void { set({ playing: rec }); },
   panel(p: Panel): void { set({ panel: get().panel === p ? null : p }); },
 
   // ---------- My crates ----------
+  /** Runs a change from src/kept and shows the result, or says why it did not work. `go.mine(kept.edit(id, { note }))` */
+  async mine(change: Promise<kept.Mine>): Promise<boolean> { try { set(await change); return true; } catch (e) { say((e as Error).message); return false; } },
   async reloadMine(): Promise<void> { try { set(await kept.load()); } catch { say('This browser does not let the site save anything. Private windows do that.'); } },
-  /** Save the front record. One press, no questions: it goes into the crate I used last. Saving it again takes it out. */
+  /** Save the front record. One press, no questions: it goes into the crate I used last. Saving it again takes it out. In one of my own crates it is taken out of that one. */
   async keep(crateId: string | null = null): Promise<void> {
-    const s = get(), rec = s.deck[s.front], to = crateId ?? s.target ?? s.crates[0]?.id; if (!rec || !to || s.view === 'planet') return;
+    const s = get(), rec = s.deck[s.front], to = crateId ?? s.mine ?? s.target ?? s.crates[0]?.id; if (!rec || !to || s.view === 'planet') return;
     const crate = s.crates.find((c) => c.id === to), there = s.kept.find((k) => k.crateId === to && k.rec.id === rec.id);
     try {
       if (there) { set(await kept.remove(there.id)); say(`Taken out of ${crate?.name}`, () => { void kept.putBack(there).then(set); }); return; }
@@ -147,9 +155,9 @@ export const go = {
     } catch (e) { say((e as Error).message); }
   },
   isKept: (rec: Rec | undefined, s: State = get()): Kept | undefined => (rec ? s.kept.find((k) => k.rec.id === rec.id && (!s.mine || k.crateId === s.mine)) : undefined),
-  /** My own crates: the list, or one of them open. */
-  openMine(id: string | null): void {
-    ask++; const deck = id ? deckOf(id) : [];
+  /** One of my own crates, the one I used last if none is named. */
+  openMine(id: string | null = get().target): void {
+    if (!id) return; ask++; const deck = deckOf(id);
     set((s) => ({ view: 'mine', mine: id, country: null, hover: null, roulette: null, panel: null, wall: false, turned: false, deck, deckId: s.deckId + 1, front: 0, left: 0, dealt: true }));
   },
 };

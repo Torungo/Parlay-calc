@@ -5,15 +5,15 @@ import { defineConfig } from 'vitest/config';
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
-/** What the finished page may load and whom it may talk to. My Discogs token cannot be sent anywhere that is not on this list. */
+/** What the finished page may load and whom it may talk to: itself, YouTube's pictures for the covers, and YouTube's small player once I press play. */
 const POLICY = {
   'default-src': "'none'",
-  'script-src': "'self' https://www.youtube.com https://s.ytimg.com",
+  'script-src': "'self'",
   'style-src': "'self' 'unsafe-inline'",
   'font-src': "'self'",
-  'img-src': "'self' data: https://i.discogs.com https://img.discogs.com https://i.ytimg.com",
-  'connect-src': "'self' https://api.discogs.com https://musicbrainz.org https://www.youtube.com",
-  'frame-src': 'https://www.youtube.com https://www.youtube-nocookie.com',
+  'img-src': "'self' data: blob: https://i.ytimg.com https://i.discogs.com https://img.discogs.com",
+  'connect-src': "'self' https://i.ytimg.com",
+  'frame-src': 'https://www.youtube-nocookie.com',
   'worker-src': "'self'",
   'manifest-src': "'self'",
   'base-uri': "'none'",
@@ -28,7 +28,8 @@ export default defineConfig({
   base: './', // works at any address, so also in a folder of a GitHub page
   plugins: [react(), policy()],
   resolve: { alias: { '@shared': at('./shared'), '@': at('./src') } },
-  build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
+  build: { target: 'es2022', chunkSizeWarningLimit: 1200, assetsInlineLimit: 0 },
+  worker: { format: 'es' },
   server: { host: 'localhost', port: 5173 },
   test: { setupFiles: ['tests/setup.ts'], testTimeout: 30_000 }, // some check all 197 countries under every name
 });

@@ -11,8 +11,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "standin": "tsx tests/fake-upstream/run.ts 5100 --fast"
+    "test": "vitest run"
   },
   "dependencies": {
     "@fontsource-variable/anybody": "^5.3.1",
