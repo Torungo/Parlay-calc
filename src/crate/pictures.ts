@@ -3,17 +3,17 @@
  * What is wanted is said in one go, the most important first. Loading goes in that order, and what nobody wants any more is stopped.
  */
 import type { Rec, Tones, Track } from '@shared/types';
-import { displayReady, loadDisplay } from '../core/fit';
 import type { GL } from '../core/gl';
 import * as records from '../records';
+import { paperFor, tonesFor } from './inks';
 import type { Answer, Kind, Order } from './pictures.worker';
 import PictureWorker from './pictures.worker?worker';
 import { sides } from './pixels';
-import * as print from './print';
 
 /** Pixels sent to the card per frame: two small pictures, or a third of a large one. */
 const LOAD = 720_000;
-const AT_ONCE = 6;
+/** So many covers are fetched, and so many sleeves printed, at the same time. */
+const AT_ONCE = 6, PRINTS = 2;
 
 class Picture {
   /** Its place on the shelf. -1 = not on the card. */
@@ -37,7 +37,7 @@ export class Look {
   /** For the back. undefined = not here yet. */
   tracks: readonly Track[] | null | undefined = undefined; asking = false;
   readonly cover = new Picture(this, 'cover'); readonly large = new Picture(this, 'large'); readonly back = new Picture(this, 'back'); readonly label = new Picture(this, 'label');
-  constructor(readonly rec: Rec) { this.paper = print.paperFor(rec); this.plain = !rec.video; this.tones = this.plain ? print.tonesFor(rec) : rec.tones; }
+  constructor(readonly rec: Rec) { this.paper = paperFor(rec); this.plain = !rec.video; this.tones = this.plain ? tonesFor(rec) : rec.tones; }
   /** The record as its working video shows it. */
   get source(): Rec { return this.which === 1 ? { ...this.rec, video: this.rec.spare, spare: null, crop: null } : this.rec; }
 }
@@ -74,14 +74,13 @@ export class Pictures {
   readonly small: Shelf; readonly big: Shelf; readonly wear: WebGLTexture;
   private worker: Worker; private looks = new Map<number, Look>();
   private wish: Picture[] = []; private asked: Picture[] = []; private ready: Picture[] = [];
-  private tick = 1; private fonts = displayReady();
+  private tick = 1; private printing = 0;
   /** `news` is called when something arrived, so the next frame comes. */
   constructor(private gl: GL, private news: () => void) {
     this.small = new Shelf(gl, 256, 112, 8, 8); this.big = new Shelf(gl, 720, 7, 90, 4);
     this.wear = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.wear); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 128, 128]));
     this.worker = new PictureWorker(); this.worker.onmessage = (e: MessageEvent<Answer>) => this.heard(e.data);
     this.order({ do: 'wear', size: 512 });
-    if (!this.fonts) void Promise.all([loadDisplay(), document.fonts.load('600 20px "Instrument Sans Variable"')]).then(() => { this.fonts = true; news(); });
     addEventListener('online', () => { for (const l of this.looks.values()) if (l.later) { l.later = l.plain = false; l.tones = l.rec.tones; l.cover.state = l.large.state = 'idle'; if (l.cover.used === this.tick) this.wish.push(l.cover); } this.ask(); news(); });
   }
   private order(o: Order, give: Transferable[] = []): void { this.worker.postMessage(o, give); }
@@ -107,27 +106,25 @@ export class Pictures {
       const { gl } = this, s = Math.sqrt(a.px.length / 4); gl.bindTexture(gl.TEXTURE_2D, this.wear); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, s, s, 0, gl.RGBA, gl.UNSIGNED_BYTE, a.px); gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); const ext = gl.getExtension('EXT_texture_filter_anisotropic'); if (ext) gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, 4); this.news(); return;
     }
-    const look = this.looks.get(a.id)!, p = look[a.is === 'nothing' ? a.what : a.is];
+    const look = this.looks.get(a.id)!, p = look[a.is === 'nothing' ? a.what : a.is], printed = a.is !== 'nothing' && a.which < 0; if (printed) this.printing--;
     this.asked = this.asked.filter((x) => x !== p);
     if (a.is === 'nothing') {
-      if (p.state === 'asked') { p.state = 'idle'; if (a.what === 'cover' || a.why === 'none') { look.plain = true; look.later = a.why === 'offline'; look.tones = print.tonesFor(look.rec); if (p.used === this.tick) this.wish.push(p); } else p.state = 'missing'; }
-    } else if (p.state === 'asked') { p.px = a.px; p.row = 0; if (a.tones) look.tones = a.tones; if (a.is === 'cover' && look.which < 0) look.which = a.which; this.ready.push(p); }
+      if (p.state === 'asked') { p.state = 'idle'; if (a.what === 'cover' || a.why === 'none') { look.plain = true; look.later = a.why === 'offline'; look.tones = tonesFor(look.rec); if (p.used === this.tick) this.wish.push(p); } else p.state = 'missing'; }
+    } else if (p.state === 'asked') { p.px = a.px; p.row = 0; if (a.tones) look.tones = a.tones; if (a.is === 'cover' && !printed && look.which < 0) look.which = a.which; this.ready.push(p); }
     this.ask(); this.news();
   }
   /** The card has forgotten everything, and somebody else takes over. */
   close(): void { this.worker.terminate(); this.looks.clear(); }
-  /** Once per frame: sends a little to the card, and draws at most one designed sleeve. Returns true while there is more to do. */
+  /** Once per frame: sends a little to the card, and has the next sleeves printed. Returns true while there is more to send. */
   step(): boolean {
     let room = LOAD;
     while (this.ready.length && room > 100_000) {
       let best = 0; for (let i = 1; i < this.ready.length; i++) if (this.ready[i].used > this.ready[best].used) best = i;
       const p = this.ready[best]; if (!p.px) { this.ready.splice(best, 1); continue; } room -= (p.kind === 'cover' || p.kind === 'label' ? this.small : this.big).send(p, room); if (!p.px) this.ready.splice(best, 1);
     }
-    if (this.fonts) for (const p of this.wish) {
-      const own = p.kind === 'back' || p.kind === 'label'; if (p.state !== 'idle' || !(p.look.plain || own)) continue;
-      p.state = 'asked'; const c = print.draw(p.look, p.kind);
-      if (c) void createImageBitmap(c).then((picture) => this.order({ do: 'drawn', id: p.look.rec.id, picture, size: p.kind === 'cover' || p.kind === 'label' ? this.small.size : this.big.size, as: p.kind }, [picture])); else p.state = 'idle';
-      return true;
+    for (const p of this.wish) {
+      if (this.printing >= PRINTS) break; const { look, kind } = p; if (p.state !== 'idle' || !(look.plain || kind === 'back' || kind === 'label') || (kind === 'back' && look.tracks === undefined)) continue;
+      p.state = 'asked'; this.printing++; this.order({ do: 'print', rec: look.rec, tones: look.tones, tracks: kind === 'back' ? look.tracks! : null, size: kind === 'cover' || kind === 'label' ? this.small.size : this.big.size, as: kind });
     }
     return this.ready.length > 0;
   }

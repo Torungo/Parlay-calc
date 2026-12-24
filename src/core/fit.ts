@@ -9,7 +9,7 @@ export type Fit = {
   /** px to move the line left, so that the ink and not the letter's empty side stands on the margin */ shift: number;
 };
 type Ink = { left: number; width: number }[]; // at 1px, for each step
-let pen: CanvasRenderingContext2D | null = null, ready = false;
+let pen: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null = null, ready = false;
 const seen = new Map<string, Ink>();
 
 /** Call once before the first fit. Resolves when the display face can be measured, at the latest after three seconds. */
@@ -23,7 +23,7 @@ export const canvasFont = (size: number, step: string, weight = 850): string => 
 
 function ink(text: string, weight: number): Ink {
   const key = `${weight}|${text}`; let m = seen.get(key); if (m) return m;
-  pen ??= document.createElement('canvas').getContext('2d')!; pen.textRendering = 'geometricPrecision'; // as the page sets it: without this, Japanese kerning is left out
+  pen ??= typeof document === 'undefined' ? new OffscreenCanvas(8, 8).getContext('2d')! : document.createElement('canvas').getContext('2d')!; pen.textRendering = 'geometricPrecision'; // as the page sets it: without this, Japanese kerning is left out
   m = STEPS.map(([, word]) => { pen!.font = canvasFont(200, word, weight); const t = pen!.measureText(text); return { left: -t.actualBoundingBoxLeft / 200, width: Math.max(0.01, (t.actualBoundingBoxLeft + t.actualBoundingBoxRight) / 200) }; });
   if (seen.size > 4000) seen.clear();
   seen.set(key, m); return m;

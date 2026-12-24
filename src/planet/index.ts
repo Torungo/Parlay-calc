@@ -18,7 +18,7 @@ import { bands, clouds, label } from './bands';
 import { Glass, tonesOf } from './glass';
 import { decode, type Land } from './land';
 import file from './land.bin?url';
-import { Maps } from './maps';
+import { drawers, Maps } from './maps';
 import { follow, placeAt, Spin, touch, TILT } from './motion';
 import { spot } from './raster';
 import { BALL_V, ballF, DROP_F, DROP_V, REST_F } from './shader';
@@ -43,8 +43,8 @@ export function createPlanet(stage: Stage): Layer {
   const { gl, rig, mood, canvas, calm } = stage, get = useStore.getState;
   // The ball first, the rest is compiled beside the page while I look at it.
   const ball = program(gl, BALL_V, ballF('orbit')), fall = programSoon(gl, BALL_V, ballF('fall')), store = programSoon(gl, BALL_V, ballF('ground')), relight = programSoon(gl, BALL_V, REST_F), drops = program(gl, DROP_V, DROP_F), glass = new Glass(gl, calm), band = bands(gl), cloud = clouds(gl), paper = gl.createTexture()!; label(gl, paper, false); let printed = false;
-  let maps: Maps | null = null;
-  const fetchLand = (): void => void load().then((l) => { if (!gl.isContextLost()) { maps = new Maps(gl, l, Math.min(screen.width, screen.height) < 700); stage.wake(); } }, () => window.addEventListener('online', fetchLand, { once: true }));
+  let maps: Maps | null = null; const by = drawers(gl);
+  const fetchLand = (): void => void load().then((l) => { if (!gl.isContextLost()) { maps = new Maps(gl, l, Math.min(screen.width, screen.height) < 700, by); stage.wake(); } }, () => window.addEventListener('online', fetchLand, { once: true }));
   fetchLand();
 
   // ---------- Shapes ----------

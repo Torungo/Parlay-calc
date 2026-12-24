@@ -34,6 +34,15 @@ export class Paint {
     this.boxVao = gl.createVertexArray()!; gl.bindVertexArray(this.boxVao); buffer(gl, glass); this.on(this.box.a.aPos, 3, 28, 0); this.on(this.box.a.aNor, 3, 28, 12); this.on(this.box.a.aEdge, 1, 28, 24);
     gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null);
     for (const p of [this.sleeves, this.mirror, this.disc, this.box]) { p.use(); gl.uniform1i(p.u.uSmall, 0); gl.uniform1i(p.u.uBig, 1); gl.uniform1i(p.u.uWear, 2); }
+    this.warm();
+  }
+  /**
+   * Draws everything once where nobody sees it. The first time costs the graphics card a tenth of a second, because it clears the shelves and
+   * finishes the shaders. That should be while the page still loads, and not when the first crate comes up.
+   */
+  private warm(): void {
+    const { gl } = this, bin = { count: 1, near: 1, box: { x: 1 }, dim: { x: 0 }, front: null } as unknown as Bin, of = { m: new Float32Array(12), disc: { x: 1 }, light: 0, look: { label: { layer: 0 } } } as unknown as Sleeve;
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1); this.under(bin); this.draw(bin, [{ of, angle: 0, gaps: [], from: null, single: false, label: 0.3, hole: 0.02, tone: [0, 0, 0] }]); gl.disable(gl.SCISSOR_TEST);
   }
   private on(at: number, n: number, stride: number, from: number): void { const { gl } = this; gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, stride, from); }
   private room(p: Program): void {

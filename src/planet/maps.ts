@@ -11,7 +11,7 @@
  *   b  distance to the nearest border between two countries, 0 on it
  *   a  number of the country, also a little way out on the water, so that the coast has a color on both sides
  */
-import { buffer, program, SCREEN, type GL } from '../core/gl';
+import { buffer, type Program, programSoon, SCREEN, type GL } from '../core/gl';
 import { RAD } from '../core/math';
 import type { Land } from './land';
 import { COLS, raster, ROWS } from './raster';
@@ -54,6 +54,8 @@ void main() {
 }`;
 
 type Uniforms = Record<string, WebGLUniformLocation | null>;
+/** The two shaders that draw the maps, compiled while the land is still on its way. */
+export const drawers = (gl: GL) => [programSoon(gl, PIECE_V, PIECE_F), programSoon(gl, SCREEN, GROUND_F)] as const;
 export class Maps {
   readonly world: WebGLTexture; readonly near: Near[];
   /** How far the world map measures, in radii. */
@@ -63,14 +65,14 @@ export class Maps {
   /** The world map is there. */
   ready = false;
   private work: Generator<void> | null; private width: number;
-  private pieces; private ground; private frame: WebGLFramebuffer; private depth: WebGLRenderbuffer; private ends: WebGLBuffer; private sides: WebGLBuffer;
+  private pieces: Program; private ground: Program; private frame: WebGLFramebuffer; private depth: WebGLRenderbuffer; private ends: WebGLBuffer; private sides: WebGLBuffer;
   /** Every point of land.bin on the unit sphere, and for each line a cap that holds all of it: its middle, and how far it reaches as a cosine. */
   private at: Float32Array; private caps: Float32Array;
   private spots = new Float32Array(1 << 17); private who = new Uint8Array(1 << 16);
 
-  constructor(private gl: GL, private land: Land, small: boolean) {
+  constructor(private gl: GL, private land: Land, small: boolean, by: ReturnType<typeof drawers>) {
     this.width = small ? 2048 : 4096; this.reach = (4 * 360) / this.width * RAD; this.at = new Float32Array(land.points.length / 2 * 3); this.caps = new Float32Array(land.left.length * 4);
-    this.pieces = program(gl, PIECE_V, PIECE_F); this.ground = program(gl, SCREEN, GROUND_F);
+    this.pieces = by[0].get(); this.ground = by[1].get();
     this.world = this.texture(this.width, this.width / 2, gl.REPEAT); this.near = STEPS.map(() => ({ map: this.texture(NEAR, NEAR, gl.CLAMP_TO_EDGE), at: new Float32Array(9), size: new Float32Array(2) }));
     this.frame = gl.createFramebuffer()!; this.depth = this.measure(NEAR, NEAR, gl.DEPTH_COMPONENT24); this.ends = gl.createBuffer()!; this.sides = gl.createBuffer()!; this.work = this.drawWorld();
   }

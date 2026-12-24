@@ -1,7 +1,9 @@
-/** Fetches covers, cuts the sleeve out of them and gets them ready for the graphics card, so that the page never waits for any of it. */
+/** Fetches covers, cuts the sleeve out of them, prints what has no picture, and gets it all ready for the graphics card, so that the page never waits for any of it. */
 import { cropIn, cropOf, findSquare, PICTURE_H, PICTURE_W, tonesOf, type Square } from '@shared/cover';
-import type { Tones } from '@shared/types';
+import type { Rec, Tones, Track } from '@shared/types';
+import { letters } from './faces';
 import { isBlank, sharpen, wear, withSmaller } from './pixels';
+import { draw } from './print';
 
 /** What a picture is for: the sleeve in the crate, the same one close up, its back, the label on the disc. */
 export type Kind = 'cover' | 'large' | 'back' | 'label';
@@ -10,11 +12,11 @@ export type Order =
   | { do: 'cover'; id: number; urls: string[]; crop: number | null; tones: boolean; size: number }
   /** `urls`: larger pictures of the same video, not all of them exist. `url`: the usual one, for when there is none. */
   | { do: 'large'; id: number; urls: string[]; url: string; size: number }
-  | { do: 'drawn'; id: number; picture: ImageBitmap; size: number; as: Kind }
+  | { do: 'print'; rec: Rec; tones: Tones | null; tracks: readonly Track[] | null; size: number; as: Kind }
   | { do: 'stop'; id: number; what: 'cover' | 'large' }
   | { do: 'wear'; size: number };
 export type Answer =
-  /** `which` of the addresses it came from. */
+  /** `which` of the addresses it came from, -1 = printed. */
   | { is: Kind; id: number; px: Uint8Array; tones: Tones | null; which: number }
   /** `why`: there is no such picture, or there is no connection right now. */
   | { is: 'nothing'; what: 'cover' | 'large'; id: number; why: 'none' | 'offline' }
@@ -35,7 +37,7 @@ async function load(url: string, signal: AbortSignal): Promise<ImageBitmap | nul
 }
 /** Where the sleeve is in the picture of each record. Found once, then remembered. */
 const squares = new Map<number, Square>();
-function cut(picture: ImageBitmap, [x, y, s]: Square, size: number): Uint8ClampedArray {
+function cut(picture: ImageBitmap | OffscreenCanvas, [x, y, s]: Square, size: number): Uint8ClampedArray {
   const c = canvas(size, size); c.drawImage(picture, x, y, s, s, 0, 0, size, size);
   const px = c.getImageData(0, 0, size, size).data; if (s < size * 0.8) sharpen(px, size, 0.55, Math.max(1, Math.round(size / s))); return px;
 }
@@ -62,7 +64,7 @@ async function large(o: Extract<Order, { do: 'large' }>, signal: AbortSignal): P
 onmessage = async ({ data: o }: MessageEvent<Order>) => {
   if (o.do === 'stop') { running.get(o.what + o.id)?.abort(); return; }
   if (o.do === 'wear') { const px = wear(o.size); say({ is: 'wear', px }, [px.buffer]); return; }
-  if (o.do === 'drawn') { const px = withSmaller(cut(o.picture, [0, 0, o.picture.width], o.size), o.size); o.picture.close(); say({ is: o.as, id: o.id, px, tones: null, which: 0 }, [px.buffer]); return; }
+  if (o.do === 'print') { const { rec, tracks } = o; await letters([rec.artist, rec.title, rec.label, rec.catno, ...(tracks ?? []).map((t) => t.title), 'A1'].join(' ')); const c = draw(rec, o.tones, tracks, o.as), px = withSmaller(cut(c, [0, 0, c.width], o.size), o.size); say({ is: o.as, id: rec.id, px, tones: null, which: -1 }, [px.buffer]); return; }
   const stop = new AbortController(), key = o.do + o.id; running.set(key, stop);
   try { await (o.do === 'cover' ? cover(o, stop.signal) : large(o, stop.signal)); }
   catch { if (!stop.signal.aborted) say({ is: 'nothing', what: o.do, id: o.id, why: 'offline' }); }
