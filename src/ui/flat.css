@@ -1,0 +1,27 @@
+.flat { position: absolute; z-index: 0; left: calc(var(--edge) + var(--w) + 44px); right: 0; top: calc(var(--bar) + var(--roof)); bottom: 0; padding: 12px var(--edge) 110px 6px; overflow-y: auto; pointer-events: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.index { columns: 3 190px; column-gap: 34px; }
+.index h2 { font-size: 15px; font-weight: 500; color: var(--ink-2); padding: 0 0 6px; break-after: avoid; }
+.index section { padding-bottom: 26px; } .index ul, .covers { list-style: none; }
+.index li { break-inside: avoid; }
+.index button { width: 100%; display: flex; align-items: baseline; gap: 10px; padding: 3px 0; color: var(--dim); }
+.index b { font-family: var(--display); font-weight: 850; font-stretch: 88%; font-size: 17px; line-height: 1.2; }
+.index span { margin-left: auto; font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.index button:is(:hover, :focus-visible) { color: var(--ink) !important; }
+
+.cover { position: relative; display: block; width: 100%; aspect-ratio: 1; overflow: hidden; background: #221f1b; }
+.cover img { position: absolute; max-width: none; height: auto; }
+svg.cover text { font-family: var(--display); font-weight: 850; text-rendering: geometricPrecision; }
+.covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; padding: 4px; }
+.covers button { display: block; width: 100%; transition: scale 0.25s var(--spring); }
+.covers [data-front] { outline: 3px solid var(--key); outline-offset: 3px; } .covers button:hover { scale: 1.03; }
+.flat[data-one] { display: grid; place-items: center; padding-bottom: 90px; }
+.one { width: min(100%, 68vh); }
+.back { display: flex; flex-wrap: wrap; gap: 0 5%; align-content: space-between; padding: 7%; background: #e9dcc0; color: #1c1a17; font-size: 15px; text-align: left; }
+.back > span { flex: 1 1 40%; } .back > span > span { display: block; padding: 3px 0; } .back i { font-style: normal; opacity: 0.7; } .back b { flex-basis: 100%; font-weight: 600; }
+
+.ui[data-tall] .flat { left: 0; top: calc(var(--roof) + var(--bar) + 40px); bottom: calc(100% - var(--base) + var(--v) + 16px); padding: 8px var(--edge) 24px; mask-image: linear-gradient(#000 calc(100% - 30px), transparent); }
+.ui[data-tall][data-view='planet'] .flat { top: calc(var(--roof) + var(--bar)); }
+.ui[data-tall] .covers { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.ui[data-tall] .index button { min-height: 44px; align-items: center; }
+.ui[data-tall] .one { width: min(100%, 100cqh); }
+.ui[data-flat] .shade { display: none; }

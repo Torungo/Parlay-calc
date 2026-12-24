@@ -326,6 +326,7 @@ func pick(path string, f *facts, dir string) {
 	}
 	piles := map[cell]*pile{}
 	why := map[string]int{}
+	own := map[string]*[16]int{} // how much of each genre a country has made; the last one is all of it
 	out := make(chan []*Candidate, 64)
 	var mu sync.Mutex
 	var done sync.WaitGroup
@@ -334,10 +335,17 @@ func pick(path string, f *facts, dir string) {
 		defer done.Done()
 		for l := range out {
 			for _, c := range l {
+				o := own[c.Country]
+				if o == nil {
+					o = &[16]int{}
+					own[c.Country] = o
+				}
+				o[15]++
 				for g := range genres {
 					if c.Genres>>g&1 == 0 {
 						continue
 					}
+					o[g]++
 					k := cell{f.numbers[c.Country], decade(c.Year), g}
 					p := piles[k]
 					if p == nil {
@@ -409,7 +417,7 @@ func pick(path string, f *facts, dir string) {
 		}
 		check(w.Flush())
 		check(file.Close())
-		list = append(list, map[string]any{"country": n, "file": name, "candidates": len(l)})
+		list = append(list, map[string]any{"country": n, "file": name, "candidates": len(l), "own": own[n]})
 		total += len(l)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i]["candidates"].(int) > list[j]["candidates"].(int) })

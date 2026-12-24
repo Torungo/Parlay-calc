@@ -14,6 +14,7 @@ export const isWide = (w: number, h: number): boolean => w >= 900 || (w > h * 1.
 /** Where the picture sits on the screen, in half screens, and how much further away the camera stands. */
 function layout(s: State, w: number, h: number): { sx: number; sy: number; dist: number } {
   const wide = isWide(w, h);
+  if (!wide && s.playing && !s.wall) return { sx: 0, sy: 0.05, dist: Math.max(1, h / w) * (s.view === 'planet' ? 1.05 : 0.95) }; // the player is above the picture, and the words are below it
   if (s.view === 'planet') return wide ? { sx: 0.3, sy: 0, dist: Math.max(1, 1.35 / (w / h)) } : { sx: 0, sy: 0.24, dist: Math.max(1, (h / w) * 0.74) };
   if (s.wall) return wide ? { sx: 0, sy: 0.02, dist: 1.75 } : { sx: 0, sy: 0.1, dist: 2.3 };
   if (s.view === 'mine' && !s.mine) return wide ? { sx: 0.36, sy: 0.02, dist: 1.25 } : { sx: 0, sy: 0.4, dist: 1.9 };
@@ -30,7 +31,7 @@ export function direct(stage: Stage, layers: { planet: Layer; crate: Layer }): (
     if (to === at) { stage.wake(); return; }
     const first = at === null; at = to;
     if (to === 'orbit') { if (!first) void rig.fly(orbit(), stage.calm ? 0 : 1.35, -1); }
-    else { const [lon, lat, size] = PLACES[to] ?? NOWHERE; void rig.fly({ lon, lat, radius: landingRadius(size), ...LANDED }, stage.calm ? 0 : rig.landed > 0.5 ? 1.5 : 1.75, rig.landed > 0.5 ? 0 : 1); }
+    else { const [lon, lat, size] = PLACES[to] ?? NOWHERE; void rig.fly({ lon, lat, radius: landingRadius(size), ...LANDED }, stage.calm ? 0 : rig.landed > 0.5 ? 1.7 : 1.6, rig.landed > 0.5 ? 0 : 1); }
     stage.wake();
   };
   const onSize = () => look(useStore.getState());

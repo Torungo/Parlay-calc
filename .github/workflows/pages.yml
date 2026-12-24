@@ -1,8 +1,11 @@
-# Puts the site online at https://torungo.github.io/Parlay-calc/ after every change on main.
+# Puts the site online at https://torungo.github.io/Parlay-calc/ after every change on main, and when there are new records.
 name: Put the site online
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: [Records]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -16,6 +19,7 @@ concurrency:
 
 jobs:
   site:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -23,16 +27,17 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/checkout@v4 # the records have a branch of their own, so the code stays small
+        with: { ref: records, path: public/records }
+      - run: rm -rf public/records/.git public/records/about && test -s public/records/index.json
       - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+        with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
+        with: { path: dist }
       - id: deploy
         uses: actions/deploy-pages@v4

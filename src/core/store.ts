@@ -10,7 +10,7 @@ import * as records from '../records';
 /** planet: in orbit. crate: standing at a crate in a country. record: one record pulled out of it. mine: one of my own crates, the same crate with my records in it. */
 export type View = 'planet' | 'crate' | 'record' | 'mine';
 export type Panel = 'genre' | 'decade' | 'search' | 'help' | null;
-export type Toast = { id: number; text: string; undo?: () => void };
+export type Toast = { id: number; text: string; undo?: () => void; /** The page shows this in another way already; only say it to screen readers. */ quiet?: boolean };
 
 export type State = {
   view: View;
@@ -73,19 +73,19 @@ export const events = {
 export const dock: { el: Element | null } = { el: null };
 
 let ask = 0; // the newest request wins
-async function fill(country: CountryId, filters: Filters): Promise<void> {
+async function fill(country: CountryId, filters: Filters, first: number | null = null): Promise<void> {
   const mine = ++ask; set({ dealt: false });
   try {
-    const { deck, left } = await records.deal(country, filters);
+    const { deck, left } = await records.deal(country, filters), one = first === null ? null : await records.find(country, first);
     if (mine !== ask) return;
-    set((s) => ({ deck, left, front: 0, deckId: s.deckId + 1, dealt: true, problem: null }));
+    set((s) => ({ deck: one ? [one, ...deck.filter((r) => r.id !== one.id)] : deck, left, front: 0, deckId: s.deckId + 1, dealt: true, problem: null, view: one && s.view === 'crate' ? 'record' : s.view }));
   } catch {
     if (mine === ask) set((s) => ({ deck: [], left: 0, front: 0, deckId: s.deckId + 1, dealt: true, problem: 'The records did not load. Check your connection and try again.' }));
   }
 }
 const deckOf = (crateId: string): Rec[] => get().kept.filter((k) => k.crateId === crateId).map((k) => k.rec);
 let toasts = 0;
-export const say = (text: string, undo?: () => void): void => set({ toast: { id: ++toasts, text, undo } });
+export const say = (text: string, undo?: () => void, quiet?: boolean): void => set({ toast: { id: ++toasts, text, undo, quiet } });
 
 export const go = {
   async start(): Promise<void> {
@@ -95,11 +95,11 @@ export const go = {
     ]);
   },
   hover(id: CountryId | null): void { if (get().hover !== id) { set({ hover: id }); if (id) records.prefetch(id); } },
-  /** Dive to a country and deal its records. */
-  visit(id: CountryId): void {
+  /** Dive to a country and deal its records. With `record`, that one stands at the front and comes out. */
+  visit(id: CountryId, record: number | null = null): void {
     if (!byId[id]) return;
     set({ view: 'crate', country: id, hover: null, roulette: null, panel: null, wall: false, turned: false, mine: null, deck: [], front: 0, left: 0 });
-    void fill(id, get().filters);
+    void fill(id, get().filters, record);
   },
   /** Spin the planet and see where it stops. From a crate: straight over to another country. */
   anywhere(): void {
@@ -111,6 +111,8 @@ export const go = {
     const filters = { ...get().filters, ...f }; set({ filters, panel: null });
     const { view, country } = get(); if (country && view !== 'planet' && view !== 'mine') { if (view === 'record') set({ view: 'crate', turned: false }); void fill(country, filters); }
   },
+  /** In orbit: what the planet would look like with these filters, while I am still turning the reel. Nothing is dealt. */
+  peek(filters: Filters): void { if (get().view === 'planet') set({ filters }); },
   /** The next records from the same search. */
   deal(): void { const { country, filters } = get(); if (!country) return; set({ view: 'crate', turned: false }); void fill(country, filters); },
 
@@ -152,7 +154,7 @@ export const go = {
     const crate = s.crates.find((c) => c.id === to), there = s.kept.find((k) => k.crateId === to && k.rec.id === rec.id);
     try {
       if (there) { set(await kept.remove(there.id)); say(`Taken out of ${crate?.name}`, () => { void kept.putBack(there).then(set); }); return; }
-      set({ ...(await kept.add(to, rec)), target: to }); events.emit('keep', { rec, index: s.front }); say(`Saved in ${crate?.name}`);
+      set({ ...(await kept.add(to, rec)), target: to }); events.emit('keep', { rec, index: s.front }); say(`Saved in ${crate?.name}`, undefined, true);
     } catch (e) { say((e as Error).message); }
   },
   isKept: (rec: Rec | undefined, s: State = get()): Kept | undefined => (rec ? s.kept.find((k) => k.rec.id === rec.id && (!s.mine || k.crateId === s.mine)) : undefined),
