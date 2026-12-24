@@ -33,17 +33,19 @@ jobs:
       - name: Get the catalog
         if: steps.before.outputs.cache-hit != 'true'
         run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
           mkdir -p "$RUNNER_TEMP/in"; cd "$RUNNER_TEMP/in"; df -h . | tail -1
-          curl -fL -sS --retry 10 --retry-all-errors --retry-delay 5 -C - -A "WorldCrate/1.0 (+https://github.com/${{ github.repository }})" -o releases.zip \
+          curl -fL -sS --retry 10 --retry-all-errors --retry-delay 5 -C - -A "WorldCrate/1.0 (+https://github.com/${{ github.repository }})" -o releases.csv \
             -w 'status %{http_code}, %{size_download} bytes, %{speed_download} bytes/s\n' "https://www.kaggle.com/api/v1/datasets/download/$COPY/discogs_${DAY}_releases.csv"
-          ls -l releases.zip; unzip -l releases.zip
+          if [ "$(head -c 2 releases.csv)" = PK ]; then mv releases.csv releases.zip; unzip -l releases.zip; fi # Kaggle sends some files packed
+          ls -l; echo "FILE=$(ls "$PWD"/releases.*)" >> "$GITHUB_ENV"
       - name: Look at the beginning
         if: steps.before.outputs.cache-hit != 'true'
-        run: (unzip -p "$RUNNER_TEMP/in/releases.zip" 2>/dev/null || true) | head -c 3000000 > "$RUNNER_TEMP/start.csv"; python3 tools/collection/look.py "$RUNNER_TEMP/start.csv"
+        run: |
+          case "$FILE" in *.zip) (unzip -p "$FILE" 2>/dev/null || true) | head -c 3000000;; *) head -c 3000000 "$FILE";; esac > "$RUNNER_TEMP/start.csv"
+          python3 tools/collection/look.py "$RUNNER_TEMP/start.csv"
       - name: Read all of it, twice
         if: steps.before.outputs.cache-hit != 'true'
-        run: cd tools/collection && go test ./... && go run . "$RUNNER_TEMP/in/releases.zip" "$RUNNER_TEMP/candidates" && du -sh "$RUNNER_TEMP/candidates"
+        run: cd tools/collection && go test ./... && go run . "$FILE" "$RUNNER_TEMP/candidates" && du -sh "$RUNNER_TEMP/candidates"
       - name: Choose
         env: { NODE_OPTIONS: --max-old-space-size=13000 }
         run: |
