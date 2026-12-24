@@ -18,7 +18,7 @@ function layout(s: State, w: number, h: number): { sx: number; sy: number; dist:
   if (s.view === 'planet') return wide ? { sx: 0.3, sy: 0, dist: Math.max(1, 1.35 / (w / h)) } : { sx: 0, sy: 0.24, dist: Math.max(1, (h / w) * 0.74) };
   if (s.wall) return wide ? { sx: 0, sy: 0.02, dist: 1.75 } : { sx: 0, sy: 0.1, dist: 2.3 };
   if (s.view === 'mine' && !s.mine) return wide ? { sx: 0.36, sy: 0.02, dist: 1.25 } : { sx: 0, sy: 0.4, dist: 1.9 };
-  return wide ? { sx: 0.3, sy: 0.04, dist: Math.max(1, 1.5 / (w / h)) } : { sx: 0, sy: 0.3, dist: Math.max(1, (h / w) * 0.72) };
+  return wide ? { sx: 0.3, sy: 0.04, dist: Math.max(1, 1.5 / (w / h)) } : { sx: 0, sy: 0.285, dist: Math.max(1, (h / w) * 0.78) };
 }
 
 export function direct(stage: Stage, layers: { planet: Layer; crate: Layer }): () => void {
