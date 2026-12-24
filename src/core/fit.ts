@@ -5,7 +5,7 @@
 const STEPS = [[50, 'ultra-condensed'], [75, 'condensed'], [100, 'normal'], [125, 'expanded'], [150, 'extra-expanded']] as const;
 export type Fit = {
   /** px */ size: number;
-  /** 50..150, for font-variation-settings: "wdth" or font-stretch: n% */ wdth: number;
+  /** 50..150, for font-variation-settings: "wdth" n. (font-stretch would do too, but Chrome rounds it to quarters, and the line ends a few pixels off.) */ wdth: number;
   /** px to move the line left, so that the ink and not the letter's empty side stands on the margin */ shift: number;
 };
 type Ink = { left: number; width: number }[]; // at 1px, for each step
@@ -23,7 +23,7 @@ export const canvasFont = (size: number, step: string, weight = 850): string => 
 
 function ink(text: string, weight: number): Ink {
   const key = `${weight}|${text}`; let m = seen.get(key); if (m) return m;
-  pen ??= document.createElement('canvas').getContext('2d')!;
+  pen ??= document.createElement('canvas').getContext('2d')!; pen.textRendering = 'geometricPrecision'; // as the page sets it: without this, Japanese kerning is left out
   m = STEPS.map(([, word]) => { pen!.font = canvasFont(200, word, weight); const t = pen!.measureText(text); return { left: -t.actualBoundingBoxLeft / 200, width: Math.max(0.01, (t.actualBoundingBoxLeft + t.actualBoundingBoxRight) / 200) }; });
   if (seen.size > 4000) seen.clear();
   seen.set(key, m); return m;
