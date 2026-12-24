@@ -5,7 +5,7 @@ import { DECADES, type CountryId, type Rec, type Tones, type Track } from './typ
 export type CollectionIndex = {
   source: string; // "Discogs data, 1 December 2026"
   made: string; // date
-  countries: Record<CountryId, { cells: number[]; /** the color most of its covers share */ hue: number | null }>;
+  countries: Record<CountryId, { cells: number[]; /** the color of the music it is known for */ hue: number | null }>;
 };
 export const COLUMNS = DECADES.length + 1;
 export const cell = (genre: number | null, decade: number | null): number => (genre === null ? 0 : genre + 1) * COLUMNS + (decade === null ? 0 : DECADES.indexOf(decade as never) + 1);

@@ -29,8 +29,8 @@ export function levels(f: Filters): Float32Array {
   const n = COUNTRIES.map((c) => count(c.id, f)), top = Math.log1p(Math.max(1, ...n));
   return Float32Array.from(n, (x) => (x ? 0.16 + 0.84 * (Math.log1p(x) / top) ** 1.25 : 0));
 }
-/** The color most covers of a country share, 0xRRGGBB. */
-export const hue = (id: CountryId): number | null => index?.countries[id]?.hue ?? null;
+/** The color a country glows in: that of the music it is known for more than others, or of the genre I asked for. 0xRRGGBB. */
+export const hue = (id: CountryId, f?: Filters): number | null => (f && f.genre !== null ? GENRES[f.genre].hue : index?.countries[id]?.hue ?? null);
 
 const all = (id: CountryId): Promise<Rec[]> => {
   let p = files.get(id);
