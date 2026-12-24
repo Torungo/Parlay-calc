@@ -1,7 +1,7 @@
 /** Fetches covers, cuts the sleeve out of them, prints what has no picture, and gets it all ready for the graphics card, so that the page never waits for any of it. */
 import { cropIn, cropOf, findSquare, PICTURE_H, PICTURE_W, tonesOf, type Square } from '@shared/cover';
 import type { Rec, Tones, Track } from '@shared/types';
-import { letters } from './faces';
+import { letters } from '../core/faces';
 import { isBlank, sharpen, wear, withSmaller } from './pixels';
 import { draw } from './print';
 

@@ -13,7 +13,7 @@ export function App() {
   const canvas = useRef<HTMLCanvasElement>(null), [stage, setStage] = useState<Stage | null>(null), [flat, setFlat] = useState(false), [life, setLife] = useState(0);
   useEffect(() => { let off = () => {}, gone = false; void go.start().then(() => { if (!gone) off = follow(); }); return () => { gone = true; off(); }; }, []);
   useEffect(() => {
-    const ask = new URLSearchParams(location.search), dev = import.meta.env.DEV;
+    const ask = new URLSearchParams(location.search), dev = import.meta.env.DEV || import.meta.env.VITE_LAB === '1'; // the second: a finished build that a script can time
     let s: Stage | null = null, stop = () => {};
     try {
       if (dev && ask.has('flat')) throw new Error('no-webgl');
